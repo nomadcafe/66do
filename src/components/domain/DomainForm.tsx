@@ -321,7 +321,9 @@ export default function DomainForm({ domain, isOpen, onClose, onSave, closeRef, 
               icon={<Calendar className="h-4 w-4" />}
               value={formData.purchase_date}
               onChange={(value) => setFormData((prev) => ({ ...prev, purchase_date: value }))}
-              required
+              // 不再必填：注册商 CSV 导入的域名没有购买日期（CSV 里只有注册日），
+              // 以前打开这种域名改个标签都存不了，只能现编一个日期。校验和成本
+              // 计算都接受空值（无日期的成本视为早已发生）。
               className="w-full"
             />
 
@@ -356,7 +358,7 @@ export default function DomainForm({ domain, isOpen, onClose, onSave, closeRef, 
             <div>
               <label htmlFor="domain-form-purchase_cost" className="block text-sm font-medium text-stone-700 mb-2">
                 <DollarSign className="h-4 w-4 inline mr-1" />
-                {t('dashboard.purchaseCostLabel')} *
+                {t('dashboard.purchaseCostLabel')}
               </label>
               <NumberInput
                 id="domain-form-purchase_cost"
