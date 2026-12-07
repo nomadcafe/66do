@@ -292,7 +292,10 @@ const en = {
       // Tile label: amortized basis — multi-year renewals split per-year so
       // this number is the steady-state "annual operating cost" rather than
       // a spiky "what I happened to write a check for this year".
-      portfolioCardYtdRenewalSpend: 'YTD renewal cost (amortized)',
+      // Not "YTD": it includes renewals still to come this year (forecast at
+      // each domain's renewal price). In March it showed the full-year figure
+      // under a "YTD" label, which read as money already spent.
+      portfolioCardYtdRenewalSpend: 'Renewal cost this year (full year, incl. upcoming)',
       // Subtitle: cash basis — what actually left the bank this year.
       // {amount} / {year} are substituted by the component.
       portfolioCardYtdRenewalCashPaid: 'paid {amount} · {year}',

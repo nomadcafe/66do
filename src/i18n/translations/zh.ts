@@ -288,10 +288,12 @@ const zh = {
       allTimeAnchor: '总计',
       monthlyRenewalCost: '月度续费成本',
       portfolioCardActiveSold: '{active} 在持 · {sold} 已售',
-      // tile 标签：摊销口径——把多年期续费按每年均摊后的"运营年成本"。
-      portfolioCardYtdRenewalSpend: '本年续费成本（摊销）',
+      // tile 标签：摊销口径——把多年期续费按每年均摊后的"运营年成本"，含今年
+      // 剩下几个月里还没到期、按续费价预测的那部分。以前写「本年续费成本」，
+      // 3 月份看到的就是全年数，读起来像已经花掉了。
+      portfolioCardYtdRenewalSpend: '今年续费成本（全年，含待续）',
       // 副线：现金口径——今年实际付出去的现金。{amount}/{year} 由组件填充。
-      portfolioCardYtdRenewalCashPaid: '实付 {amount} · {year}',
+      portfolioCardYtdRenewalCashPaid: '已付 {amount} · {year}',
       // 旧的 "总计" 标签：底部三项里 totalDomains/ROI 仍是 all-time，但
       // ytdRenewalSpend 是本年累计。"概览"作为更宽口的措辞两边都说得过去。
       portfolioCardFooterCaption: '概览',
