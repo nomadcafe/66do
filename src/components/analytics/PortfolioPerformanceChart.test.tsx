@@ -16,8 +16,15 @@ import InvestmentAnalytics from './InvestmentAnalytics';
 import type { DomainWithTags, TransactionWithRequiredFields } from '../../types/dashboard';
 
 beforeAll(() => {
-  // Recharts 的 ResponsiveContainer 靠 ResizeObserver / getBoundingClientRect
-  // 拿宽高；jsdom 两样都没有，不铺这层的话整张图渲染成空。
+  // Recharts 的 ResponsiveContainer 靠 ResizeObserver 触发测量；3.11 起量的是
+  // clientWidth / offsetWidth（布局尺寸），更早的版本量 getBoundingClientRect。
+  // jsdom 里这些全是 0，不铺这层的话整张图渲染成空。
+  for (const [prop, value] of [
+    ['clientWidth', 800], ['clientHeight', 400],
+    ['offsetWidth', 800], ['offsetHeight', 400],
+  ] as const) {
+    Object.defineProperty(HTMLElement.prototype, prop, { configurable: true, get: () => value });
+  }
   class RO {
     observe() {}
     unobserve() {}
