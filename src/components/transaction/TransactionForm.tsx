@@ -15,6 +15,7 @@ import DateInput from '../ui/DateInput';
 import NumberInput from '../ui/NumberInput';
 import InstallmentConfig from './InstallmentConfig';
 import { useModalA11y } from '../../hooks/useModalA11y';
+import { localCalendarDateISO } from '../../lib/localCalendarDate';
 
 // 使用统一的类型定义，从 supabaseService 导入
 
@@ -42,7 +43,8 @@ const buildEmptyFormData = ({ preserveDomainId = '' }: { preserveDomainId?: stri
   platform_fee: 0,
   platform_fee_percentage: 0,
   net_amount: 0,
-  date: '',
+  // 日常录入几乎都是当天发生的事；以前留空，每一笔都要先去点日期
+  date: localCalendarDateISO(),
   notes: '',
   platform: '',
   category: '',
@@ -557,7 +559,8 @@ export default function TransactionForm({
       if (keepOpen) {
         // 重置表单但保留当前域名，方便连续录入同一域名的多笔交易
         setFeeManuallyEdited(false);
-        setFormData(buildEmptyFormData({ preserveDomainId: formData.domain_id }));
+        // 保留域名和类型：连续录同一个域名的几笔同类交易（例如补录历年续费）
+        setFormData({ ...buildEmptyFormData({ preserveDomainId: formData.domain_id }), type: formData.type });
       } else {
         onClose();
       }

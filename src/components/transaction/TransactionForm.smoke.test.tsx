@@ -8,6 +8,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { I18nProvider } from '../../contexts/I18nProvider';
 import TransactionForm from './TransactionForm';
+import { localCalendarDateISO } from '../../lib/localCalendarDate';
 import { DomainWithTags } from '../../types/dashboard';
 
 const domain = {
@@ -87,13 +88,26 @@ describe('TransactionForm', () => {
   it('refuses to submit without a date instead of sending an empty one', async () => {
     const onSave = setup();
     pickDomain();
+    // 日期默认是今天；用户把它清空后仍然不能提交一个空日期
+    fillDate(/date/i, '', '', '');
+    // DateInput 在失焦时才提交「全空」
+    fireEvent.blur(screen.getByLabelText(/^date.*\(DD\)/i));
     fireEvent.change(byId('transaction-form-amount'), { target: { value: '25' } });
     fireEvent.click(screen.getByRole('button', { name: /add another/i }));
     await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
     expect(onSave).not.toHaveBeenCalled();
   });
 
-  it('starts blank when reopened for a new transaction', () => {
+  it('defaults the date to today', () => {
+    setup();
+    const [y, m, d] = localCalendarDateISO().split('-');
+    expect((screen.getByLabelText(/^date.*\(YYYY\)/i) as HTMLInputElement).value).toBe(y);
+    // 段内显示不补零（7 而不是 07），按数值比
+    expect(Number((screen.getByLabelText(/^date.*\(MM\)/i) as HTMLInputElement).value)).toBe(Number(m));
+    expect(Number((screen.getByLabelText(/^date.*\(DD\)/i) as HTMLInputElement).value)).toBe(Number(d));
+  });
+
+  it('starts fresh when reopened for a new transaction', () => {
     // 组件一直挂在树上，只靠 isOpen 显隐。重置 effect 以前只依赖 transaction，
     // 而「新增」两次之间 transaction 一直是 undefined —— 依赖没变，effect 不跑，
     // 第二次打开会带着上一笔的金额和日期开场。
@@ -109,7 +123,7 @@ describe('TransactionForm', () => {
       </I18nProvider>
     );
     fireEvent.change(byId('transaction-form-amount'), { target: { value: '999' } });
-    fillDate(/date/i, '2026', '03', '10');
+    fillDate(/date/i, '2020', '01', '02');
 
     rerender(
       <I18nProvider>
@@ -123,9 +137,10 @@ describe('TransactionForm', () => {
     );
 
     expect(byId('transaction-form-amount').value).toBe('');
+    // 回到默认的「今天」，而不是带着上一笔的 2020-01-02
     expect(
       (screen.getByLabelText(/^date.*\(YYYY\)/i) as HTMLInputElement).value
-    ).toBe('');
+    ).toBe(localCalendarDateISO().slice(0, 4));
   });
 
   it('renders the installment first-payment date as YYYY-MM-DD segments', () => {
