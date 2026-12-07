@@ -111,10 +111,10 @@ export default function TransactionForm({
   const domainPickerRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  // 可选域名：活跃、待售、已售（已售也可添加出售记录）
-  const eligibleDomains = domains.filter(
-    (d) => d.status === 'active' || d.status === 'for_sale' || d.status === 'sold'
-  );
+  // 可选域名：全部状态。已售也可添加出售记录；已失效的要能补记宽限 / 赎回期
+  // 里的续费（续费会把它改回持有中）或最后一笔费用——以前选不到，只能先去
+  // 把状态改回来。
+  const eligibleDomains = domains;
 
   /**
    * 自由文本字段的候选列表，按**忽略大小写**去重。

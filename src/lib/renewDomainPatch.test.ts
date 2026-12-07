@@ -158,3 +158,22 @@ describe('expiryExtensionYears', () => {
     expect(expiryExtensionYears({ type: 'buy', renewal_period_years: 3 }, 1)).toBe(0);
   });
 });
+
+describe('mergeRenewTransactionDomainUpdates — 已失效的域名续回来', () => {
+  it('标成 expired 的域名记一笔续费后回到 active', () => {
+    const [d] = mergeRenewTransactionDomainUpdates([makeDomain({ status: 'expired' })], [makeRenewTx()], []);
+    expect(d.status).toBe('active');
+    expect(d.expiry_date).toBe('2027-01-15');
+  });
+
+  it('其它状态不动；transfer 也不会把失效域名改回来', () => {
+    const [forSale] = mergeRenewTransactionDomainUpdates([makeDomain({ status: 'for_sale' })], [makeRenewTx()], []);
+    expect(forSale.status).toBe('for_sale');
+    const [x] = mergeRenewTransactionDomainUpdates(
+      [makeDomain({ status: 'expired' })],
+      [makeRenewTx({ type: 'transfer', renewal_period_years: 1 })],
+      []
+    );
+    expect(x.status).toBe('expired');
+  });
+});

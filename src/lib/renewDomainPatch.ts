@@ -85,6 +85,9 @@ export function mergeRenewTransactionDomainUpdates(
       next_renewal_date: renewed.next_renewal_date ?? null,
       // transfer 不是续费，不计入 renewal_count（见上方注释）
       renewal_count: tx.type === 'renew' ? renewed.renewal_count ?? cur.renewal_count : cur.renewal_count,
+      // 标成「已失效」的域名在宽限 / 赎回期里续回来了：它又是持有中的了，
+      // 否则续费之后仍被当作失效亏损计入已实现盈亏
+      status: tx.type === 'renew' && cur.status === 'expired' ? 'active' : cur.status,
       updated_at: new Date().toISOString(),
     });
   }
