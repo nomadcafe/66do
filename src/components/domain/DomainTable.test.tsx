@@ -195,6 +195,31 @@ describe('DomainTable ROI 列', () => {
     expect(cell.textContent).not.toContain('%');
   });
 
+  // 分期出售：合同 $12,000 分 24 期，只收了 1 期。transactions 里是合同全额，
+  // metricsTransactions 是按已收折算的副本（Insights 用它）。表格以前拿合同全额
+  // 算，显示 +2,300%；Insights 同一笔却记成亏损。
+  it('分期出售的 ROI 按已收款算，与 Insights 同口径', () => {
+    const contract = {
+      id: 't1', domain_id: 'd0', type: 'sell', amount: 12000, net_amount: 12000,
+      platform_fee: 0, currency: 'USD', date: '2026-04-01',
+      payment_plan: 'installment', installment_period: 24,
+    } as unknown as TransactionWithRequiredFields;
+    const received = { ...contract, amount: 500, net_amount: 500 } as TransactionWithRequiredFields;
+    const { container } = render(
+      <I18nProvider>
+        <DomainTable
+          domains={withRoi({ status: 'sold', purchase_cost: 500, estimated_value: 0 })}
+          transactions={[contract]}
+          metricsTransactions={[received]}
+          onEdit={vi.fn()} onDelete={vi.fn()} onView={vi.fn()}
+        />
+      </I18nProvider>
+    );
+    const cell = roiCell(container);
+    expect(cell.textContent).not.toContain('2300');
+    expect(cell.textContent).toContain('0.0%');
+  });
+
   it('已成交显示真实 ROI', () => {
     const txs = [{
       id: 't1', domain_id: 'd0', type: 'sell', amount: 5000, net_amount: 5000,

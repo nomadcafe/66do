@@ -428,7 +428,9 @@ const DomainTable = memo(function DomainTable({ domains, transactions = [], metr
             </thead>
             <tbody className="bg-white divide-y divide-stone-200">
               {displayedDomains.map((domain) => {
-                const roiInfo = domainRoiWithKind(domain, transactions);
+                // ROI 走按已收折算的交易：分期出售按合同全额算，收了 1/24 期
+                // 也会显示 +2,300%，与 Insights（把它记成亏损）互相矛盾。
+                const roiInfo = domainRoiWithKind(domain, metricsTransactions ?? transactions);
                 const expiryStatus = getExpiryStatus(domain);
                 const isExpanded = expandedId === domain.id;
                 const isEditingStatus = editing?.id === domain.id && editing.field === 'status';

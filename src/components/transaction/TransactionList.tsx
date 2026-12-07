@@ -121,6 +121,7 @@ function TxMetaBlock({
   const amountColor = isSell ? 'text-emerald-700' : 'text-stone-900';
   const hasPlatformFee = isSell && netSource.platform_fee != null && netSource.platform_fee > 0;
   const isInstallment = isSell && transaction.payment_plan === 'installment';
+  // allTransactions 由父组件传按已收折算的副本：分期出售只算已到手的钱
   const sellRoi = isSell && domain ? calculateDomainROI(domain, allTransactions) : null;
   const isCard = variant === 'card';
 
@@ -951,7 +952,7 @@ const TransactionList = memo(function TransactionList({
                 <div className="mt-3">
                   <TxMetaBlock
                     transaction={transaction}
-                    allTransactions={transactions}
+                    allTransactions={metricsTransactions ?? transactions}
                     metricsTransaction={metricsById.get(transaction.id)}
                     domain={domainById.get(transaction.domain_id)}
                     formatCurrency={formatCurrency}
@@ -1051,7 +1052,7 @@ const TransactionList = memo(function TransactionList({
                     <td className="px-4 py-4 whitespace-nowrap">
                       <TxMetaBlock
                         transaction={transaction}
-                        allTransactions={transactions}
+                        allTransactions={metricsTransactions ?? transactions}
                         metricsTransaction={metricsById.get(transaction.id)}
                         domain={domainById.get(transaction.domain_id)}
                         formatCurrency={formatCurrency}

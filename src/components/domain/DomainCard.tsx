@@ -41,15 +41,18 @@ const DomainCard = memo(function DomainCard({ domain, transactions = [], metrics
 
   // 与 ROI 同源的出售金额：全部 sell 交易合计，存档字段只作兜底。
   // net 用于算利润（已扣平台费），gross 用于显示"成交价"——两者不能混。
+  // 利润 / ROI 走按已收折算的交易（分期只算已经到手的钱，与 Insights 同口径）；
+  // 成交价仍显示合同金额。
+  const roiTransactions = metricsTransactions ?? transactions;
   const soldRevenue = useMemo(
     () =>
       domain.status === 'sold'
         ? {
-            net: soldNetRevenueOf(domain, transactions),
+            net: soldNetRevenueOf(domain, roiTransactions),
             gross: soldGrossRevenueOf(domain, transactions),
           }
         : { net: 0, gross: 0 },
-    [domain, transactions]
+    [domain, transactions, roiTransactions]
   );
 
   // 计算总持有成本 - 使用useMemo优化
@@ -232,7 +235,7 @@ const DomainCard = memo(function DomainCard({ domain, transactions = [], metrics
         // 渲染条件也一起换掉：原来卡在 `domain.sale_date && domain.sale_price`
         // 上，sale_price 没回写（导入数据 / 补录的 sell 交易）时整块直接不显示。
         const netProfit = soldRevenue.net - totalHoldingCost;
-        const roiInfo = domainRoiWithKind(domain, transactions);
+        const roiInfo = domainRoiWithKind(domain, roiTransactions);
         const profitPositive = netProfit >= 0;
         return (
           <div
