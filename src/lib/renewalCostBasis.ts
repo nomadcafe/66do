@@ -171,7 +171,8 @@ export function totalHoldingCostForDomain(
  *
  * 金额口径与 `totalHoldingCostForDomain` 完全一致，这里只多了「什么时候记账」：
  * - 购买：有 buy 交易时按各自的 date <= asOf 累加，否则用 purchase_cost
- *   （purchase_date > asOf 时整个域名还不存在，直接返回 0）
+ *   （purchase_date > asOf 时整个域名还不存在，直接返回 0；没有 purchase_date
+ *   时视为早已购入，档案部分也整块计入）
  * - 金额已知的 renew 交易：按各自的 date <= asOf 累加
  * - 档案估算部分（archiveRenewalCount × renewal_cost）：
  *    - 有 baseline：按 baseline 一次性记账，baseline <= asOf 时计入全额
@@ -194,8 +195,13 @@ export function holdingCostAsOf(
   const asOf = asOfDate.getTime();
   if (!Number.isFinite(asOf)) return 0;
 
+  // 没有 purchase_date（注册商 CSV 导入就是这样）≠ 没有成本。以前这里直接
+  // return 0：成本 $2,000 的域名卖了 $2,500，Realized P&L 记成 +$2,500，
+  // Portfolio at Cost 也漏掉它。不知道什么时候花的钱，只能当作早就花出去了
+  // ——任何时点都已发生；带日期的 buy / renew / transfer 交易仍按各自日期截断。
   const purchaseTime = dateColumnTime(domain.purchase_date);
-  if (!Number.isFinite(purchaseTime) || purchaseTime > asOf) return 0;
+  const hasPurchaseDate = Number.isFinite(purchaseTime);
+  if (hasPurchaseDate && purchaseTime > asOf) return 0;
 
   // 取得成本：交易优先、档案兜底，与 acquisitionCostForDomain 同口径，
   // 只是 buy 交易还要按各自的日期截断。
@@ -228,6 +234,9 @@ export function holdingCostAsOf(
       if (Number.isFinite(baselineTime) && baselineTime <= asOf) {
         total += archiveCount * perRenewal;
       }
+    } else if (!hasPurchaseDate) {
+      // 没有购入日就没法按周期摊，整块视为已发生（与上面购入成本同理）
+      total += archiveCount * perRenewal;
     } else {
       const cycleYears = Math.max(1, Number(domain.renewal_cycle) || 1);
       const cycleMs = cycleYears * 365.25 * 24 * 60 * 60 * 1000;

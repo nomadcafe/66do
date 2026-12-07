@@ -169,3 +169,32 @@ describe('acquisitionCostForDomain', () => {
     expect(holdingCostAsOf(domainWithRenewals, txs, new Date('2024-12-01'))).toBe(75);
   });
 });
+
+// 注册商 CSV 导入故意不填 purchase_date（它只知道注册日，不知道你什么时候买的）。
+// 以前没有购买日期就直接返回 0：一个成本 $2,000 的域名卖了 $2,500，Realized P&L
+// 记成 +$2,500；持有中的这类域名在 Portfolio at Cost 里也是 $0。
+// 没有日期的成本只能理解为「早就花出去了」——任何时点都已发生。
+describe('holdingCostAsOf：没有 purchase_date', () => {
+  const undated = { ...domain, purchase_date: null, renewal_count: 2 };
+
+  it('购入成本和档案续费都视为已发生，而不是 0', () => {
+    // 100 purchase + 2 × 12 archive renewals
+    expect(holdingCostAsOf(undated, [], new Date('2025-06-01'))).toBe(124);
+  });
+
+  it('与 totalHoldingCostForDomain 一致', () => {
+    expect(holdingCostAsOf(undated, txs, new Date('2030-01-01'))).toBe(
+      totalHoldingCostForDomain(undated, txs)
+    );
+  });
+
+  it('带日期的 buy / transfer 交易仍按自己的日期截断', () => {
+    const withTx = [
+      { domain_id: 'd1', type: 'buy', date: '2025-01-01', amount: 300 },
+      { domain_id: 'd1', type: 'transfer', date: '2025-03-01', amount: 11 },
+    ];
+    const d = { ...domain, purchase_date: null, renewal_count: 0 };
+    expect(holdingCostAsOf(d, withTx, new Date('2024-06-01'))).toBe(0);
+    expect(holdingCostAsOf(d, withTx, new Date('2025-06-01'))).toBe(311);
+  });
+});

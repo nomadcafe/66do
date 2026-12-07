@@ -220,6 +220,10 @@ export function calculateYearlyRenewalVsProfit(
     // 判断依据是「有没有 buy 交易」而不是「购入年有没有 buy 交易」——后者会让
     // 一笔记在别的年份的 buy 交易和 purchase_cost 同时进账，同一次购入算两次。
     // 与 acquisitionCostForDomain 同口径。
+    // 没有 purchase_date 时不知道钱是哪年花的，跳过——以前落到「今年」，一笔
+    // 2019 年的购入会把今年的流出凭空抬高，而且跟同页的月度流出 / 年度支出表
+    // （两者都跳过无日期购入）对不上。总成本与 Realized P&L 仍然计入这笔钱。
+    if (!d.purchase_date) continue;
     const purchaseY = calendarYearFromIso(d.purchase_date, refYear);
     if (!Number.isFinite(purchaseY)) continue;
 

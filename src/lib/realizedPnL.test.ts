@@ -130,3 +130,13 @@ describe('realizedROIFromTrades', () => {
     expect(realizedROIFromTrades([])).toBe(0);
   });
 });
+
+describe('没有 purchase_date 的域名（注册商 CSV 导入）', () => {
+  it('卖出时成本照算，不是把整笔售价都记成利润', () => {
+    const domains = [domain({ id: 'imp', purchase_date: null as unknown as string, purchase_cost: 2000 })];
+    const txs = [sell({ id: 's1', domain_id: 'imp', date: '2025-05-20', amount: 2500 })];
+    const trades = tradeOutcomes(domains, txs);
+    expect(trades[0].profit).toBe(500);
+    expect(trades[0].roi).toBeCloseTo(25, 9);
+  });
+});

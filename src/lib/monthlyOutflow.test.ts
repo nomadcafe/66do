@@ -164,3 +164,12 @@ describe('computeMonthlyOutflow — until 上限', () => {
     expect(purchaseByMonth.has('2027-01')).toBe(true);
   });
 });
+
+describe('没有 purchase_date 的购入', () => {
+  it('年度现金流表不再把它算进「今年」，与月度流出表一致', () => {
+    const undated = [domain({ id: 'u', purchase_cost: 500, purchase_date: null as unknown as string })];
+    const yearly = calculateYearlyRenewalVsProfit([], undated, new Date(2026, 8, 6));
+    const y2026 = yearly.find((r) => r.year === 2026);
+    expect(y2026?.otherOutflow ?? 0).toBe(0);
+  });
+});
