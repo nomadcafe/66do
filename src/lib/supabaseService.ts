@@ -429,6 +429,24 @@ export class InstallmentReceiptService {
     return data ?? null
   }
 
+  /** 某笔交易已记的收款条数。失败返回 null（调用方据此跳过依赖它的附带动作）。 */
+  static async countReceiptsForTransactionWithClient(
+    client: SupabaseClient<Database>,
+    transactionId: string,
+    userId: string
+  ): Promise<number | null> {
+    const { count, error } = await (client
+      .from('installment_receipts')
+      .select('id', { count: 'exact', head: true })
+      .eq('transaction_id', transactionId)
+      .eq('user_id', userId) as unknown as Promise<{ count: number | null; error: { message: string } | null }>)
+    if (error) {
+      logger.error('Error counting installment receipts:', error)
+      return null
+    }
+    return count ?? 0
+  }
+
   static async createReceiptWithClient(
     client: SupabaseClient<Database>,
     receipt: InstallmentReceiptInsert

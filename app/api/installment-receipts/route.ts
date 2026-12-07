@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { InstallmentReceiptService, TransactionService } from '../../../src/lib/supabaseService'
 import { validateInstallmentReceipt } from '../../../src/lib/validation'
 import { buildInstallmentReceiptInsertPayload } from '../../../src/lib/installmentReceiptPayload'
+import { shouldAutoCompleteInstallment } from '../../../src/lib/installmentDue'
 import { getAuthInfoFromRequest } from '../../../src/lib/auth-helper'
 import { createAuthenticatedSupabaseClient } from '../../../src/lib/supabaseAuthClient'
 import { getCorsHeaders, getCorsHeadersForError } from '../../../src/lib/cors'
@@ -79,6 +80,22 @@ export async function POST(request: NextRequest) {
         status: 500,
         headers: corsHeaders
       })
+    }
+
+    // 收满最后一期：合同自动标成已完成。附带动作，失败只记日志，不影响这笔收款。
+    const receiptCount = await InstallmentReceiptService.countReceiptsForTransactionWithClient(
+      client,
+      parent.id,
+      userId
+    )
+    if (receiptCount !== null && shouldAutoCompleteInstallment(parent, receiptCount)) {
+      const updated = await TransactionService.updateTransactionWithClient(
+        client,
+        parent.id,
+        { installment_status: 'completed' },
+        userId
+      )
+      if (!updated) console.error('Auto-completing installment failed:', parent.id)
     }
 
     return NextResponse.json({ success: true, data }, { headers: corsHeaders })

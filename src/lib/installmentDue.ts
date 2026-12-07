@@ -66,7 +66,7 @@ export function getActiveInstallmentSummary(
   if (!tx) return null;
   const total = tx.installment_period ?? 0;
   const paid = tx.receipts?.length ?? 0;
-  if (total > 0 && paid >= total) return null; // 已收满，UI 上其实应该被切到 completed
+  if (total > 0 && paid >= total) return null; // 已收满：收款接口记完最后一期会自动切到 completed（shouldAutoCompleteInstallment）
   return { domain, transaction: tx, paid, total, nextDue: nextDueDate(tx) };
 }
 
@@ -97,4 +97,27 @@ export function getReceiptsDueSoon(
   // 最近到期的排前面，逾期最严重的更靠上
   results.sort((a, b) => (a.nextDue!.getTime() - b.nextDue!.getTime()));
   return results;
+}
+
+/**
+ * 记完一笔收款后，这份分期合同是否该自动标成「已完成」。
+ *
+ * 以前要用户记得回去编辑出售交易、手动把状态改成 completed；忘了的话合同
+ * 一直挂在「进行中」，提醒卡片也只是悄悄不再显示它（见上面 paid >= total）。
+ * 只把「进行中」（或没填状态）推进到 completed——用户手动设的 paused /
+ * cancelled 不动，也从不往回改。
+ */
+export function shouldAutoCompleteInstallment(
+  tx: {
+    type?: string | null;
+    payment_plan?: string | null;
+    installment_status?: string | null;
+    installment_period?: number | null;
+  },
+  receiptCount: number
+): boolean {
+  if (tx.type !== 'sell' || tx.payment_plan !== 'installment') return false;
+  if (tx.installment_status != null && tx.installment_status !== 'active') return false;
+  const total = tx.installment_period ?? 0;
+  return total > 0 && receiptCount >= total;
 }

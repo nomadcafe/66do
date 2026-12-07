@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getActiveInstallmentSummary, getReceiptsDueSoon } from './installmentDue';
+import { getActiveInstallmentSummary, getReceiptsDueSoon, shouldAutoCompleteInstallment } from './installmentDue';
 import type { DomainWithTags, TransactionWithRequiredFields } from '../types/dashboard';
 import type { InstallmentReceipt } from '../types/transaction';
 import { localCalendarDateISO } from './localCalendarDate';
@@ -190,5 +190,29 @@ describe('nextDue 的月末处理', () => {
     expect(d.getFullYear()).toBe(2027);
     expect(d.getMonth()).toBe(0);
     expect(d.getDate()).toBe(31);
+  });
+});
+
+describe('shouldAutoCompleteInstallment', () => {
+  const tx = { type: 'sell', payment_plan: 'installment', installment_status: 'active', installment_period: 12 };
+
+  it('收满最后一期 → 自动完成', () => {
+    expect(shouldAutoCompleteInstallment(tx, 12)).toBe(true);
+    expect(shouldAutoCompleteInstallment({ ...tx, installment_status: null }, 12)).toBe(true);
+  });
+
+  it('还没收满 → 不动', () => {
+    expect(shouldAutoCompleteInstallment(tx, 11)).toBe(false);
+  });
+
+  it('用户手动设的暂停 / 取消不动，已完成也不重复写', () => {
+    for (const s of ['paused', 'cancelled', 'completed']) {
+      expect(shouldAutoCompleteInstallment({ ...tx, installment_status: s }, 12)).toBe(false);
+    }
+  });
+
+  it('一次性付款、非出售交易不适用', () => {
+    expect(shouldAutoCompleteInstallment({ ...tx, payment_plan: 'lump_sum' }, 12)).toBe(false);
+    expect(shouldAutoCompleteInstallment({ ...tx, type: 'renew' }, 12)).toBe(false);
   });
 });
