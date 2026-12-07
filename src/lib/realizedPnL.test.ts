@@ -6,6 +6,7 @@ import {
   totalRealizedPnL,
   realizedPnLByMonth,
   lostDomainOutcomes,
+  portfolioAtCost,
 } from './realizedPnL';
 import { calculateBasicFinancialMetrics } from './coreCalculations';
 import type { DomainWithTags } from '../types/dashboard';
@@ -220,5 +221,13 @@ describe('失效域名计入已实现亏损', () => {
   it('持有中、未过宽限期的不算失效', () => {
     const held = domain({ id: 'h', status: 'active', expiry_date: '2027-01-10' });
     expect(lostDomainOutcomes([held], [], NOW)).toHaveLength(0);
+  });
+});
+
+describe('portfolioAtCost 不含已失效的域名', () => {
+  it('过宽限期未续、状态仍是 active 的域名已计入已实现亏损，不再算持有成本', () => {
+    const lapsed = domain({ id: 'gone', status: 'active', purchase_cost: 300, expiry_date: '2023-05-01' });
+    const held = domain({ id: 'h', status: 'active', purchase_cost: 50, expiry_date: '2099-01-01' });
+    expect(portfolioAtCost([lapsed, held], [])).toBe(50);
   });
 });

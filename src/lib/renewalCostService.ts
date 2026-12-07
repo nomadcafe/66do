@@ -3,6 +3,7 @@
 // 与 Portfolio Performance 紫色 Renewal cost 折线、Dashboard YTD tile 共享同一
 // 事件流口径。否则只有逐笔 renew tx 的域名能进 actual，archive 续费会消失。
 
+import { isDomainLost } from './domainLossStatus';
 import type { TransactionWithRequiredFields } from '../types/transaction';
 import { expandRenewalEvents } from './expandRenewalEvents';
 import { UNKNOWN_REGISTRAR } from './upcomingRenewals';
@@ -197,7 +198,8 @@ function emptyBucket(): YearBucket {
 function buildYearBuckets(
   activeDomains: DomainLike[],
   transactions: TransactionWithRequiredFields[],
-  horizonYear: number
+  horizonYear: number,
+  now?: Date
 ): Map<number, YearBucket> {
   const buckets = new Map<number, YearBucket>();
   const bucketFor = (year: number): YearBucket => {
@@ -215,7 +217,7 @@ function buildYearBuckets(
   for (const domain of activeDomains) {
     estimatedByYear.clear();
 
-    for (const ev of expandRenewalEvents(domain, transactions, { forecastUntil })) {
+    for (const ev of expandRenewalEvents(domain, transactions, { forecastUntil, now })) {
       const y = ev.date.getFullYear();
       if (!Number.isFinite(y)) continue;
       estimatedByYear.set(y, (estimatedByYear.get(y) || 0) + ev.amount);
@@ -343,7 +345,7 @@ export function computeAdvancedRenewalPanelData(
   domains: DomainLike[],
   transactions: TransactionWithRequiredFields[],
   selectedYear: number,
-  options?: { pastYears?: number; futureYears?: number; anchorYear?: number }
+  options?: { pastYears?: number; futureYears?: number; anchorYear?: number; now?: Date }
 ): {
   analysis: AnnualRenewalCostAnalysis;
   yearSummaries: RenewalYearSummary[];
@@ -352,8 +354,11 @@ export function computeAdvancedRenewalPanelData(
   const pastYears = options?.pastYears ?? 2;
   const futureYears = options?.futureYears ?? 3;
   const anchorYear = options?.anchorYear ?? new Date().getFullYear();
-  // 只剔除明确退出生命周期的（已售/已弃）；for_sale 仍在持有，仍需续费。
-  const activeDomains = domains.filter((d) => d.status !== 'sold' && d.status !== 'expired');
+  // 预测、覆盖率、涨跌趋势只看还在手上的：剔除已售 / 已弃，以及过了宽限期仍未
+  // 续的（isDomainLost）。for_sale 仍在持有，仍需续费。
+  const activeDomains = domains.filter(
+    (d) => d.status !== 'sold' && d.status !== 'expired' && !isDomainLost(d, options?.now)
+  );
 
   const coverage = computeForecastCoverage(activeDomains);
 
@@ -371,7 +376,11 @@ export function computeAdvancedRenewalPanelData(
     years.sort((a, b) => a - b);
   }
 
-  const buckets = buildYearBuckets(activeDomains, transactions, years[years.length - 1]);
+  // 年度桶用**全部**域名：往年的续费支出是已经发生的事实，之后卖掉或放弃的
+  // 域名当年也真金白银续过。以前只拿持有中的建桶，2024 年续了 50 个、2025 年
+  // 处理掉 30 个，2024 的支出就只剩 20 个的。预测部分由 expandRenewalEvents
+  // 自己只对持有中的域名生成，不会因此多出来。
+  const buckets = buildYearBuckets(domains, transactions, years[years.length - 1], options?.now);
 
   // historyByDomain 只喂给 calculateCostTrends（涨跌趋势、最贵 domain、优化机会）。
   // archive 续费没有逐笔单价，所以这块仍只看真实 renew tx 序列。

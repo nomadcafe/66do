@@ -37,6 +37,20 @@ export function isDomainLost(
 }
 
 /**
+ * 还在手上：active / for_sale，且没有过宽限期失效。
+ *
+ * 过期很久、状态却还是 active 的域名，ROI 已按 −100%、已实现盈亏已按失效计亏；
+ * 再把它算进持有数、持仓分布、持有成本，同一个域名就既是损失又是库存。
+ */
+export function isHeldDomain(
+  domain: { status: string; expiry_date?: string | null },
+  now: Date = new Date()
+): boolean {
+  if (domain.status !== 'active' && domain.status !== 'for_sale') return false;
+  return !isDomainLost(domain, now);
+}
+
+/**
  * 客观已损失、但用户尚未手动标记的域名：status 仍是 active/for_sale，
  * 却已过宽限期未续。用于在不改写 status 的前提下，给界面徽章加"逾期未续"提示，
  * 与用户手动标记的 expired（已主动放弃）区分开。

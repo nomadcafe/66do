@@ -155,7 +155,7 @@ export function realizedPnLByMonth(
 
 /**
  * 持有库存的 cost basis（"Portfolio at Cost"）。
- * 只统计 status ∈ {active, for_sale} 的域名，按截至 asOf 的 holdingCostAsOf 累加。
+ * 只统计 status ∈ {active, for_sale} 且未失效的域名，按截至 asOf 的 holdingCostAsOf 累加。
  * sold / expired 已经退出库存，归 Realized P&L 或沉没成本。
  */
 export function portfolioAtCost(
@@ -166,6 +166,9 @@ export function portfolioAtCost(
   let total = 0;
   for (const d of domains) {
     if (d.status !== 'active' && d.status !== 'for_sale') continue;
+    // 过宽限期未续的已经在 Realized P&L 里按失效计亏，再算持有成本就是同一笔
+    // 钱记两次
+    if (isDomainLost(d, asOf)) continue;
     total += holdingCostAsOf(d, transactions, asOf);
   }
   return total;

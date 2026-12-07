@@ -36,6 +36,7 @@ import { computeMonthlyOutflow } from '../../lib/monthlyOutflow';
 import { totalHoldingCostForDomain } from '../../lib/renewalCostBasis';
 import { formatCurrency } from '../../lib/financialCalculations';
 import { localMonthKey, parseLocalCalendarDate, parseLocalMonthKey } from '../../lib/localCalendarDate';
+import { isHeldDomain } from '../../lib/domainLossStatus';
 
 interface InvestmentAnalyticsProps {
   domains: DomainWithTags[];
@@ -797,7 +798,7 @@ export default function InvestmentAnalytics({
     };
 
     // 持有域名后缀分布——portfolio 当前组成，跟时间窗口无关，用全量 domains。
-    const heldDomains = domains.filter(d => d.status === 'active' || d.status === 'for_sale');
+    const heldDomains = domains.filter((d) => isHeldDomain(d));
     const heldSuffixCount: { [key: string]: number } = {};
     heldDomains.forEach(domain => {
       const suffix = extractSuffix(domain.domain_name);
@@ -862,9 +863,7 @@ export default function InvestmentAnalytics({
 
   // 按当前持有域名统计注册商分布（active + for_sale）。同样用全量 domains。
   const registrarAnalysis = useMemo(() => {
-    const heldDomains = domains.filter(
-      (d) => d.status === 'active' || d.status === 'for_sale'
-    );
+    const heldDomains = domains.filter((d) => isHeldDomain(d));
     const registrarCount: { [key: string]: number } = {};
     heldDomains.forEach((domain) => {
       const registrar = (domain.registrar || '').trim() || t('analytics.unknownRegistrar');

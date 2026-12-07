@@ -38,6 +38,7 @@
 import type { TransactionWithRequiredFields } from '../types/transaction';
 import { archiveRenewalDates, knownRenewalTxs } from './renewalCostBasis';
 import { addYearsClamped, parseLocalCalendarDate } from './localCalendarDate';
+import { isDomainLost } from './domainLossStatus';
 
 export type RenewalEventSource = 'archive' | 'transaction' | 'projected';
 
@@ -70,6 +71,8 @@ export interface ExpandRenewalEventsOptions {
    *  date no projection is possible — we have no anchor, and the
    *  purchase-derived estimate is deliberately not used here (see below). */
   forecastUntil?: Date;
+  /** 「现在」，用于判定域名是否已过宽限期失效（不再预测）。缺省 = 当下；测试注入。 */
+  now?: Date;
 }
 
 /** 日期列 → 本地日历日零点。这个模块产出的 event.date 会被调用方用
@@ -144,7 +147,10 @@ export function expandRenewalEvents(
   // Without an exact expiry there's no anchor, so we don't try to forecast.
   if (options?.forecastUntil && expiry && perRenewal > 0) {
     const status = domain.status ?? 'active';
-    if (status === 'active' || status === 'for_sale') {
+    // 过了宽限期仍未续的域名已经按失效计亏（isDomainLost），不会再续了。以前照样
+    // 从旧到期日往后预测：2023 年就没了的域名，2024 / 2025 各多出一笔续费支出。
+    const lapsed = isDomainLost({ status, expiry_date: domain.expiry_date }, options.now);
+    if ((status === 'active' || status === 'for_sale') && !lapsed) {
       const horizonMs = options.forecastUntil.getTime();
       // Bump forward step by step from expiry. Cap iterations as a defensive
       // measure against pathological cycle/horizon combos.

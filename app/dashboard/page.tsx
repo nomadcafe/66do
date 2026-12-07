@@ -61,6 +61,7 @@ import {
   Globe,
   Sparkles,
 } from 'lucide-react';
+import { isDomainLost } from '../../src/lib/domainLossStatus';
 
 // Domain and Transaction types are now imported from supabaseService
 // DomainStats is now imported from useDomainStats hook
@@ -552,7 +553,9 @@ export default function DashboardPage() {
   const composition = useMemo(() => {
     let active = 0, forSale = 0, sold = 0, expired = 0;
     for (const d of domains) {
-      if (d.status === 'active') active++;
+      // 过宽限期未续、状态仍是 active / for_sale 的，已按失效计亏，归「失效」
+      if ((d.status === 'active' || d.status === 'for_sale') && isDomainLost(d)) expired++;
+      else if (d.status === 'active') active++;
       else if (d.status === 'for_sale') forSale++;
       else if (d.status === 'sold') sold++;
       else if (d.status === 'expired') expired++;

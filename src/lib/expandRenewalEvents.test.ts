@@ -218,7 +218,8 @@ describe('expandRenewalEvents', () => {
       renewal_cycle: 1,
       renewal_cost: 10,
       baseline_renewal_as_of: '2026-04-28',
-    }, [], { forecastUntil: new Date('2026-04-28T12:00:00Z') });
+      // 「今天」在到期后的宽限期内：还没续、但还能续，这笔续费仍然要预测
+    }, [], { forecastUntil: new Date('2025-10-31T12:00:00Z'), now: new Date('2025-10-25T12:00:00Z') });
     const projected = events.filter(e => e.source === 'projected');
     expect(projected).toHaveLength(1);
     expect(localCalendarDateISO(projected[0].date)).toBe('2025-10-15');
@@ -239,11 +240,28 @@ describe('expandRenewalEvents', () => {
       renewal_cycle: 1,
       renewal_cost: 10,
       baseline_renewal_as_of: '2026-04-28',
-    }, [], { forecastUntil: new Date('2026-12-31T23:59:59Z') });
+    }, [], { forecastUntil: new Date('2026-12-31T23:59:59Z'), now: new Date('2025-10-25T12:00:00Z') });
     const projected = events.filter(e => e.source === 'projected');
     expect(projected.map(e => localCalendarDateISO(e.date))).toEqual([
       '2025-10-15', '2026-10-15',
     ]);
+  });
+
+  it('forecast: 过了宽限期仍未续 → 已失效，不再预测', () => {
+    // 以前这个场景（到期半年仍是 active）会从 2025-10 的旧到期日起继续预测续费，
+    // 而表格早已把它按 −100% 算成损失。
+    const events = expandRenewalEvents({
+      id: 'd-forecast-lapsed',
+      status: 'active',
+      purchase_date: '2020-02-15',
+      expiry_date: '2025-10-15',
+      renewal_count: 3,
+      renewal_cycle: 1,
+      renewal_cost: 10,
+    }, [], { forecastUntil: new Date('2026-12-31T23:59:59Z'), now: new Date('2026-04-28T12:00:00Z') });
+    expect(events.filter(e => e.source === 'projected')).toHaveLength(0);
+    // 已经发生的档案续费不受影响
+    expect(events.filter(e => e.source === 'archive')).toHaveLength(3);
   });
 
   it('forecast respects status: sold and expired domains get NO projections', () => {
@@ -300,7 +318,8 @@ describe('expandRenewalEvents', () => {
       renewal_cycle: 2,
       renewal_cost: 100,
       baseline_renewal_as_of: '2025-01-01',
-    }, [], { forecastUntil: new Date('2030-06-30T00:00:00Z') });
+      // 「今天」钉在到期后的宽限期内，否则这个域名按失效处理、不再预测
+    }, [], { forecastUntil: new Date('2030-06-30T00:00:00Z'), now: new Date('2024-01-10T12:00:00Z') });
     const projected = events.filter(e => e.source === 'projected');
     // Steps: 2024-01-01, 2026-01-01, 2028-01-01, 2030-01-01 (≤ 2030-06-30 ✓)
     expect(projected.map(e => localCalendarDateISO(e.date))).toEqual([

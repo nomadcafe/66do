@@ -331,7 +331,8 @@ describe('computeAdvancedRenewalPanelData — single-pass bucketing', () => {
   function referenceYear(
     domains: Parameters<typeof computeAdvancedRenewalPanelData>[0],
     txs: TransactionWithRequiredFields[],
-    year: number
+    year: number,
+    now?: Date
   ) {
     const yearEnd = new Date(year, 11, 31, 23, 59, 59, 999);
     let estimated = 0;
@@ -341,7 +342,7 @@ describe('computeAdvancedRenewalPanelData — single-pass bucketing', () => {
     for (const d of domains) {
       if (d.status === 'sold' || d.status === 'expired') continue;
       let costThisYear = 0;
-      for (const ev of expandRenewalEvents(d, txs, { forecastUntil: yearEnd })) {
+      for (const ev of expandRenewalEvents(d, txs, { forecastUntil: yearEnd, now })) {
         if (ev.date.getFullYear() !== year) continue;
         costThisYear += ev.amount;
         if (ev.source !== 'projected') actual += ev.amount;
@@ -392,9 +393,47 @@ describe('computeAdvancedRenewalPanelData — single-pass bucketing', () => {
 
     const { analysis } = computeAdvancedRenewalPanelData(domains, NO_TX, 2026, {
       anchorYear: 2026,
+      // 钉住「今天」：到期日在 2026 年内，真实日期一过宽限期它们就算失效了
+      now: new Date(2026, 0, 15),
     });
 
     expect(analysis.cost_by_registrar).toEqual({ Namecheap: 32, Unknown: 7 });
-    expect(analysis.total_estimated_cost).toBe(referenceYear(domains, NO_TX, 2026).estimated);
+    expect(analysis.total_estimated_cost).toBe(
+      referenceYear(domains, NO_TX, 2026, new Date(2026, 0, 15)).estimated
+    );
   });
 })
+
+// 过期超过宽限期、状态却还是 active 的域名：表格已按 −100% 算损失，这里却
+// 照样从当年的旧到期日开始预测续费——2023 年就没了的域名，2024 / 2025 各凭空
+// 多出一笔「续费支出」。
+describe('已失效（过宽限期未续）的域名', () => {
+  it('不再从旧到期日起预测续费', () => {
+    const lapsed = domain({ id: 'gone', purchase_date: '2022-05-01', expiry_date: '2023-05-01' });
+    const events = expandRenewalEvents(lapsed, NO_TX, { forecastUntil: new Date(2026, 11, 31) });
+    expect(events.filter((e) => e.source === 'projected')).toHaveLength(0);
+  });
+
+  it('续费面板往年支出不含这些凭空的预测', () => {
+    const lapsed = domain({ id: 'gone', purchase_date: '2022-05-01', expiry_date: '2023-05-01' });
+    const r = computeAdvancedRenewalPanelData([lapsed], NO_TX, 2025, { anchorYear: 2026 });
+    const y2025 = r.yearSummaries.find((s) => s.year === 2025);
+    expect(y2025?.total_estimated_cost ?? 0).toBe(0);
+  });
+});
+
+// 往年的续费支出是已经发生的事实。面板以前只拿 active / for_sale 的域名建桶：
+// 2024 年续了 50 个，2025 年卖掉 / 放弃 30 个，2024 的「续费支出」就只剩 20 个的。
+describe('往年续费支出包含之后卖掉或放弃的域名', () => {
+  it('已售、已弃域名的历史续费仍计入当年', () => {
+    const held = domain({ id: 'h', purchase_date: '2023-03-01', expiry_date: '2027-03-01', renewal_count: 0 });
+    const sold = domain({ id: 's', status: 'sold', purchase_date: '2023-03-01', expiry_date: '2026-03-01' });
+    const dropped = domain({ id: 'x', status: 'expired', purchase_date: '2023-03-01', expiry_date: '2025-03-01' });
+    const txs = [renewTx('h', '2024-03-01', 12), renewTx('s', '2024-03-01', 12), renewTx('x', '2024-03-01', 12)];
+    const r = computeAdvancedRenewalPanelData(
+      [{ ...held, renewal_count: 1 }, { ...sold, renewal_count: 1 }, { ...dropped, renewal_count: 1 }],
+      txs, 2024, { anchorYear: 2026 }
+    );
+    expect(r.yearSummaries.find((s) => s.year === 2024)?.total_actual_cost).toBe(36);
+  });
+});

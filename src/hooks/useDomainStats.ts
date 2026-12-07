@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { DomainWithTags, TransactionWithRequiredFields } from '../types/dashboard';
 import { calculateBasicFinancialMetrics } from '../lib/coreCalculations';
 import { realizedROI } from '../lib/realizedPnL';
+import { isHeldDomain } from '../lib/domainLossStatus';
 
 export interface DomainStats {
   totalDomains: number;
@@ -28,7 +29,7 @@ export function useDomainStats(
     const basic = calculateBasicFinancialMetrics(domains, transactions);
     return {
       totalDomains: domains.length,
-      heldDomains: domains.filter((d) => d.status === 'active' || d.status === 'for_sale').length,
+      heldDomains: domains.filter((d) => isHeldDomain(d)).length,
       soldDomains: domains.filter((d) => d.status === 'sold').length,
       totalRevenue: basic.totalRevenue,
       roi: realizedROI(domains, transactions),
