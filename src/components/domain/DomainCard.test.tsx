@@ -1,7 +1,7 @@
 /** 域名卡片（手机上被强制使用的视图）必须能看到到期信息 */
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { I18nProvider } from '../../contexts/I18nProvider';
 import DomainCard from './DomainCard';
 import type { DomainWithTags } from '../../types/dashboard';
@@ -61,5 +61,34 @@ describe('DomainCard 到期信息', () => {
   it('没填到期日时不显示这一行', () => {
     renderCard();
     expect(screen.queryByText('Expires')).toBeNull();
+  });
+});
+
+describe('DomainCard 续费按钮', () => {
+  const renderWithRenew = (over: Partial<DomainWithTags>, onRenew = vi.fn()) => {
+    render(
+      <I18nProvider>
+        <DomainCard
+          domain={{ ...base, ...over } as DomainWithTags}
+          transactions={[]}
+          onEdit={vi.fn()}
+          onDelete={vi.fn()}
+          onView={vi.fn()}
+          onRenew={onRenew}
+        />
+      </I18nProvider>
+    );
+    return onRenew;
+  };
+
+  it('持有中的域名可以直接续费', () => {
+    const onRenew = renderWithRenew({ status: 'active' });
+    fireEvent.click(screen.getByRole('button', { name: /^(renew|续费) example\.com$/i }));
+    expect(onRenew).toHaveBeenCalledTimes(1);
+  });
+
+  it('已售的域名没有续费按钮', () => {
+    renderWithRenew({ status: 'sold' });
+    expect(screen.queryByRole('button', { name: /^(renew|续费) example\.com$/i })).toBeNull();
   });
 });

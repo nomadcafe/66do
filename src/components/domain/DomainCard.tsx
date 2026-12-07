@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo, memo } from 'react';
-import { Globe, Calendar, CalendarClock, Tag, Edit, Trash2, Eye, Share2, AlertTriangle } from 'lucide-react';
+import { Globe, Calendar, CalendarClock, Tag, Edit, Trash2, RefreshCw, Share2, AlertTriangle } from 'lucide-react';
 import DomainShareModal from '../share/DomainShareModal';
 import { DomainWithTags } from '../../types/dashboard';
 import { useI18nContext } from '../../contexts/I18nProvider';
@@ -32,9 +32,10 @@ interface DomainCardProps {
   onEdit: (domain: DomainWithTags) => void;
   onDelete: (id: string) => void;
   onView: (domain: DomainWithTags) => void;
+  onRenew?: (domain: DomainWithTags) => void;
 }
 
-const DomainCard = memo(function DomainCard({ domain, transactions = [], metricsTransactions, onEdit, onDelete, onView }: DomainCardProps) {
+const DomainCard = memo(function DomainCard({ domain, transactions = [], metricsTransactions, onEdit, onDelete, onRenew }: DomainCardProps) {
   const [showShareModal, setShowShareModal] = useState(false);
   const { t, locale } = useI18nContext();
   const localeTag = locale === 'zh' ? 'zh-CN' : 'en-US';
@@ -141,9 +142,12 @@ const DomainCard = memo(function DomainCard({ domain, transactions = [], metrics
           <p className="text-sm text-stone-500 mt-1 break-words">{domain.registrar}</p>
         </div>
         <div className="-mt-1 -mr-1 flex items-center gap-0.5 flex-shrink-0">
-          <button onClick={() => onView(domain)} className="p-2 lg:p-1.5 text-stone-400 hover:text-teal-600 hover:bg-teal-50 rounded-md transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500" aria-label={`${t('domainList.table.viewDetails')} ${domain.domain_name}`} title={t('domainList.table.viewDetails')}>
-            <Eye className="h-4 w-4" />
-          </button>
+          {/* 「查看」与「编辑」是同一个表单，这个位置换成续费 */}
+          {onRenew && (domain.status === 'active' || domain.status === 'for_sale') && (
+            <button onClick={() => onRenew(domain)} className="p-2 lg:p-1.5 text-stone-400 hover:text-teal-600 hover:bg-teal-50 rounded-md transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500" aria-label={`${t('domainList.table.renewDomain')} ${domain.domain_name}`} title={t('domainList.table.renewDomain')}>
+              <RefreshCw className="h-4 w-4" />
+            </button>
+          )}
           <button onClick={() => onEdit(domain)} className="p-2 lg:p-1.5 text-stone-400 hover:text-teal-600 hover:bg-teal-50 rounded-md transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500" aria-label={`${t('domainList.table.editDomain')} ${domain.domain_name}`} title={t('domainList.table.editDomain')}>
             <Edit className="h-4 w-4" />
           </button>

@@ -1050,6 +1050,7 @@ export default function DashboardPage() {
                   onEdit={domainOps.handleEditDomain}
                   onDelete={setPendingDeleteDomainId}
                   onView={handleViewDomain}
+                  onRenew={domainOps.handleRenewDomain}
                   onAdd={domainOps.handleAddDomain}
                   metricsTransactions={transactionsForMetrics}
                   onUpdateDomain={handleQuickUpdateDomain}

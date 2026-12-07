@@ -922,6 +922,7 @@ const zh = {
         roiNoCostBasisHint: '成交了，但没有任何购入成本记录——回报率等于除以 0，算不出来。利润金额本身是准的。',
         expiredText: '已过期',
         viewDetails: '查看详情',
+        renewDomain: '续费',
         editDomain: '编辑域名',
         shareSale: '分享出售',
         deleteDomain: '删除域名',

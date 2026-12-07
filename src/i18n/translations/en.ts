@@ -928,6 +928,7 @@ const en = {
         roiNoCostBasisHint: 'Sold, but no acquisition cost is on record — a return percentage would be a division by zero. The profit amount is still exact.',
         expiredText: 'Expired',
         viewDetails: 'View Details',
+        renewDomain: 'Renew',
         editDomain: 'Edit Domain',
         shareSale: 'Share Sale',
         deleteDomain: 'Delete Domain',

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo, memo, useEffect, useRef, useCallback, Fragment } from 'react';
-import { Edit, Trash2, Eye, Share2, Calendar, Tag, Globe, ChevronRight, ChevronDown, Plus, RefreshCw, TrendingUp, FileText, ArrowUp, ArrowDown } from 'lucide-react';
+import { Edit, Trash2, Share2, Calendar, Tag, Globe, ChevronRight, ChevronDown, Plus, RefreshCw, TrendingUp, FileText, ArrowUp, ArrowDown } from 'lucide-react';
 import DomainShareModal from '../share/DomainShareModal';
 import { DomainWithTags } from '../../types/dashboard';
 import type { TransactionWithRequiredFields } from '../../types/transaction';
@@ -83,6 +83,7 @@ interface DomainTableProps {
   onEdit: (domain: DomainWithTags) => void;
   onDelete: (id: string) => void;
   onView: (domain: DomainWithTags) => void;
+  onRenew?: (domain: DomainWithTags) => void;
   /** Quick inline update — parent spreads patch onto domain and persists */
   onUpdateDomain?: (domain: DomainWithTags, patch: Partial<DomainWithTags>) => Promise<void> | void;
 }
@@ -92,7 +93,7 @@ const TABLE_PAGE_SIZE = 24;
 type EditableMoneyField = 'estimated_value' | 'purchase_cost' | 'renewal_cost';
 type EditTarget = { id: string; field: 'status' | EditableMoneyField } | null;
 
-const DomainTable = memo(function DomainTable({ domains, transactions = [], metricsTransactions, onEdit, onDelete, onView, onUpdateDomain }: DomainTableProps) {
+const DomainTable = memo(function DomainTable({ domains, transactions = [], metricsTransactions, onEdit, onDelete, onRenew, onUpdateDomain }: DomainTableProps) {
   // 每个域名当下还在分期收款的摘要（找一次，行渲染直接读 map）。chip 文案
   // 只显示 paid/total，不带金额——表格里多一个货币会让第三列变拥挤。
   const activeInstallmentByDomain = useMemo(() => {
@@ -686,14 +687,18 @@ const DomainTable = memo(function DomainTable({ domains, transactions = [], metr
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-0.5">
-                        <button
-                          onClick={() => onView(domain)}
-                          className="p-1.5 text-stone-400 hover:text-teal-600 hover:bg-teal-50 rounded-md transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-                          title={t('domainList.table.viewDetails')}
-                          aria-label={`${t('domainList.table.viewDetails')} ${domain.domain_name}`}
-                        >
-                          <Eye className="w-4 h-4" />
-                        </button>
+                        {/* 「查看」和「编辑」打开的是同一个表单，这个位置换成最常用的续费。
+                            以前续费只能从「本周」卡片（且恰好只有 1 个到期）进入。 */}
+                        {onRenew && (domain.status === 'active' || domain.status === 'for_sale') && (
+                          <button
+                            onClick={() => onRenew(domain)}
+                            className="p-1.5 text-stone-400 hover:text-teal-600 hover:bg-teal-50 rounded-md transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                            title={t('domainList.table.renewDomain')}
+                            aria-label={`${t('domainList.table.renewDomain')} ${domain.domain_name}`}
+                          >
+                            <RefreshCw className="w-4 h-4" />
+                          </button>
+                        )}
                         <button
                           onClick={() => onEdit(domain)}
                           className="p-1.5 text-stone-400 hover:text-teal-600 hover:bg-teal-50 rounded-md transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"

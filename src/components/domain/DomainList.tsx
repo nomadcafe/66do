@@ -22,6 +22,8 @@ interface DomainListProps {
   onEdit: (domain: DomainWithTags) => void;
   onDelete: (id: string) => void;
   onView: (domain: DomainWithTags) => void;
+  /** 打开续费弹窗（RenewalModal）。传了才在行 / 卡片上显示续费按钮。 */
+  onRenew?: (domain: DomainWithTags) => void;
   onAdd: () => void;
   onUpdateDomain?: (domain: DomainWithTags, patch: Partial<DomainWithTags>) => Promise<void> | void;
   // The set of domain ids that count as "stuck" (held >1y, not sold). Computed
@@ -36,7 +38,7 @@ interface DomainListProps {
 
 const DOMAINS_PAGE_SIZE = 24;
 
-const DomainList = memo(function DomainList({ domains, transactions = [], metricsTransactions, onEdit, onDelete, onView, onAdd, onUpdateDomain, stuckDomainIds, expiringDomainIds }: DomainListProps) {
+const DomainList = memo(function DomainList({ domains, transactions = [], metricsTransactions, onEdit, onDelete, onView, onRenew, onAdd, onUpdateDomain, stuckDomainIds, expiringDomainIds }: DomainListProps) {
   const { t } = useI18nContext();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -377,6 +379,7 @@ const DomainList = memo(function DomainList({ domains, transactions = [], metric
           onEdit={onEdit}
           onDelete={onDelete}
           onView={onView}
+          onRenew={onRenew}
           onUpdateDomain={onUpdateDomain}
         />
       ) : (
@@ -391,6 +394,7 @@ const DomainList = memo(function DomainList({ domains, transactions = [], metric
                 onEdit={onEdit}
                 onDelete={onDelete}
                 onView={onView}
+                onRenew={onRenew}
               />
             ))}
           </div>
