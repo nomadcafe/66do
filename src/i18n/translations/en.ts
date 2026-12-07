@@ -276,6 +276,7 @@ const en = {
       heroFromSales: 'from {n} sales',
       heroFromOneSale: 'from 1 sale',
       heroNoSales: 'no sales yet',
+      heroLostSuffix: ' · {n} dropped (booked as losses)',
       heroHeldListed: '{active} held · {forSale} listed',
       heroLifecycle: '{sold} sold · {expired} lost',
       heroAllTime: 'All-time {amount}',

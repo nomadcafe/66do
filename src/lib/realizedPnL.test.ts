@@ -5,6 +5,7 @@ import {
   realizedROIFromTrades,
   totalRealizedPnL,
   realizedPnLByMonth,
+  lostDomainOutcomes,
 } from './realizedPnL';
 import { calculateBasicFinancialMetrics } from './coreCalculations';
 import type { DomainWithTags } from '../types/dashboard';
@@ -126,8 +127,9 @@ describe('realizedROIFromTrades', () => {
     expect(realizedROIFromTrades(trades)).toBeCloseTo((240 / 300) * 100, 9);
   });
 
-  it('没有任何已售域名时返回 0，不是 NaN', () => {
-    expect(realizedROIFromTrades([])).toBe(0);
+  it('没有任何已了结的域名时返回 null（「还不知道」），不是 0 也不是 NaN', () => {
+    // 以前返回 0，首页渲染成绿色的 +0.0%，读起来像「打平」
+    expect(realizedROIFromTrades([])).toBeNull();
   });
 });
 
@@ -166,5 +168,57 @@ describe('事后补录的已售域名', () => {
   it('没有到期日时按购入日往后推，同样不漏', () => {
     const [trade] = tradeOutcomes([{ ...d, expiry_date: null } as DomainWithTags], txs);
     expect(trade.costBasisAtSale).toBe(70);
+  });
+});
+
+// 放弃 / 过期失效的域名是已实现亏损。以前 Realized P&L 只认 sell 交易：
+// 买 20 个各 $100、卖 1 个 $1,000、放弃 19 个，首页写着 +$900 / ROI +900%，
+// 实际是亏了 $1,000。
+describe('失效域名计入已实现亏损', () => {
+  const NOW = new Date(2026, 11, 7);
+  const sold = domain({ id: 'win', purchase_cost: 100, purchase_date: '2024-01-10' });
+  const dropped = Array.from({ length: 19 }, (_, i) =>
+    domain({
+      id: `drop${i}`,
+      purchase_cost: 100,
+      purchase_date: '2024-01-10',
+      status: 'expired',
+      expiry_date: '2025-01-10',
+    })
+  );
+  const domains = [sold, ...dropped];
+  const txs = [sell({ id: 's1', domain_id: 'win', date: '2025-05-20', amount: 1000 })];
+
+  it('累计已实现盈亏 = 成交利润 − 失效成本', () => {
+    expect(totalRealizedPnL(domains, txs, NOW)).toBe(900 - 1900);
+  });
+
+  it('已实现 ROI 的分母含失效域名的成本', () => {
+    // (900 − 1900) / (100 + 1900)
+    expect(realizedROI(domains, txs)).toBeCloseTo(-50, 6);
+  });
+
+  it('亏损落在失效月（到期日所在月）', () => {
+    const byMonth = realizedPnLByMonth(domains, txs);
+    expect(byMonth.get('2025-01')).toBe(-1900);
+    expect(byMonth.get('2025-05')).toBe(900);
+  });
+
+  it('失效之前的时点不计这笔亏损', () => {
+    expect(totalRealizedPnL(domains, txs, new Date(2024, 11, 31))).toBe(0);
+  });
+
+  it('只有失效、没有成交时 ROI 是 −100%，不是 null', () => {
+    expect(realizedROI(dropped, [])).toBeCloseTo(-100, 6);
+  });
+
+  it('有过 sell 交易的域名不再重复记亏（成本已在成交里扣过）', () => {
+    const relapsed = domain({ id: 'win', purchase_cost: 100, status: 'expired', expiry_date: '2025-06-01' });
+    expect(lostDomainOutcomes([relapsed], txs, NOW)).toHaveLength(0);
+  });
+
+  it('持有中、未过宽限期的不算失效', () => {
+    const held = domain({ id: 'h', status: 'active', expiry_date: '2027-01-10' });
+    expect(lostDomainOutcomes([held], [], NOW)).toHaveLength(0);
   });
 });

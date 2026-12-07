@@ -17,7 +17,10 @@ interface PortfolioHealthCardProps {
   completedSalesCount: number;
   /** Sum of holdingCostAsOf for active + for_sale domains (current "inventory at cost"). */
   portfolioAtCost: number;
-  roi: number;
+  /** Realized ROI; null when nothing has been sold or dropped yet → "—" */
+  roi: number | null;
+  /** Dropped / lapsed domains booked as realized losses (see lostDomainOutcomes). */
+  lostDomainsCount?: number;
   /**
    * Status composition counts for the mini donut — **and** the single source
    * for every per-status count on this card (donut legend, "held · listed"
@@ -46,6 +49,8 @@ interface PortfolioHealthCardProps {
     fromSales: string;
     fromOneSale: string;
     noSales: string;
+    /** " · {n} dropped" suffix. Component substitutes {n}. */
+    lostSuffix?: string;
     /** "{active} held · {forSale} listed". Component substitutes both. */
     heldListed: (active: number, forSale: number) => string;
     /** "{sold} sold · {expired} lost". Component substitutes both. */
@@ -91,6 +96,7 @@ export default function PortfolioHealthCard({
   realizedPnLSeries,
   realizedPnLLabels,
   completedSalesCount,
+  lostDomainsCount,
   portfolioAtCost,
   roi,
   composition,
@@ -188,12 +194,16 @@ export default function PortfolioHealthCard({
   });
 
   // Sales count caption
+  // 已实现盈亏也含失效域名的亏损，副标题要把这部分交代出来
   const salesCaption =
-    completedSalesCount === 0
+    (completedSalesCount === 0
       ? labels.noSales
       : completedSalesCount === 1
         ? labels.fromOneSale
-        : labels.fromSales.replace('{n}', String(completedSalesCount));
+        : labels.fromSales.replace('{n}', String(completedSalesCount))) +
+    (lostDomainsCount && lostDomainsCount > 0 && labels.lostSuffix
+      ? labels.lostSuffix.replace('{n}', String(lostDomainsCount))
+      : '');
 
   return (
     <div className="surface-hero">
@@ -509,7 +519,9 @@ export default function PortfolioHealthCard({
           <div className="flex items-center gap-2.5">
             <span
               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                roi >= 0 ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'
+                roi === null
+                  ? 'bg-stone-100 text-stone-500'
+                  : roi >= 0 ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'
               }`}
             >
               <Award className="h-4 w-4" />
@@ -518,14 +530,18 @@ export default function PortfolioHealthCard({
               <p className="text-[11px] font-medium uppercase tracking-wider text-stone-500">
                 {labels.roi}
               </p>
-              <p
-                className={`text-sm font-semibold tabular-nums ${
-                  roi >= 0 ? 'text-emerald-700' : 'text-rose-600'
-                }`}
-              >
-                {roi >= 0 ? '+' : ''}
-                {roi.toFixed(1)}%
-              </p>
+              {roi === null ? (
+                <p className="text-sm font-semibold text-stone-400">—</p>
+              ) : (
+                <p
+                  className={`text-sm font-semibold tabular-nums ${
+                    roi >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                  }`}
+                >
+                  {roi >= 0 ? '+' : ''}
+                  {roi.toFixed(1)}%
+                </p>
+              )}
             </div>
           </div>
 

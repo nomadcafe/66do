@@ -6,7 +6,7 @@ import { calculateBasicFinancialMetrics } from '../../lib/coreCalculations';
 import { useI18nContext } from '../../contexts/I18nProvider';
 import { parseLocalCalendarDate } from '../../lib/localCalendarDate';
 import { formatCurrency } from '../../lib/financialCalculations';
-import { realizedROIFromTrades, tradeOutcomes } from '../../lib/realizedPnL';
+import { lostDomainOutcomes, realizedROIFromTrades, tradeOutcomes } from '../../lib/realizedPnL';
 import { useMemo } from 'react';
 
 interface FinancialAnalysisProps {
@@ -31,7 +31,11 @@ export default function FinancialAnalysis({ domains, transactions }: FinancialAn
   const trades = useMemo(() => tradeOutcomes(domains, transactions), [domains, transactions]);
   // 由 trades 归约而不是 realizedROI(domains, transactions)：后者会把同一个
   // 循环（含每笔的 holdingCostAsOf）再跑一遍，且两个数字有各自漂移的余地。
-  const realizedRoi = useMemo(() => realizedROIFromTrades(trades), [trades]);
+  // 失效域名也是已实现亏损，与首页的已实现 ROI 同口径；没有任何已了结的域名时为 null。
+  const realizedRoi = useMemo(
+    () => realizedROIFromTrades(trades, lostDomainOutcomes(domains, transactions)),
+    [trades, domains, transactions]
+  );
   // 只收盈利的成交。以前是对全部 trades 排序后取前 10，于是成交笔数 ≤ 10 时
   // 亏损的那些必然也进列表——一张标题写着「Top Performing」的卡片里列着一笔
   // −$800、配一个红叉图标，而同一笔又出现在下面的 worst sale 行里，同一个数
@@ -115,11 +119,17 @@ export default function FinancialAnalysis({ domains, transactions }: FinancialAn
           <KpiTile
             icon={<Target className="h-5 w-5" />}
             iconClass={
-              realizedRoi >= 0 ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'
+              realizedRoi === null
+                ? 'bg-stone-100 text-stone-700'
+                : realizedRoi >= 0 ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'
             }
             label={t('reports.realizedRoi')}
-            value={`${realizedRoi >= 0 ? '+' : '−'}${Math.abs(realizedRoi).toFixed(1)}%`}
-            valueClass={pnlColor(realizedRoi)}
+            value={
+              realizedRoi === null
+                ? '—'
+                : `${realizedRoi >= 0 ? '+' : '−'}${Math.abs(realizedRoi).toFixed(1)}%`
+            }
+            valueClass={realizedRoi === null ? 'text-stone-400' : pnlColor(realizedRoi)}
           />
           <KpiTile
             icon={<Receipt className="h-5 w-5" />}

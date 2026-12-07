@@ -275,6 +275,7 @@ const zh = {
       heroFromSales: '{n} 笔出售',
       heroFromOneSale: '1 笔出售',
       heroNoSales: '尚无出售',
+      heroLostSuffix: ' · {n} 个失效计亏',
       heroHeldListed: '{active} 持有 · {forSale} 在售',
       heroLifecycle: '{sold} 已售 · {expired} 失效',
       heroAllTime: '累计 {amount}',

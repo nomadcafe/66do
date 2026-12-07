@@ -96,7 +96,9 @@ function computeShareDataFromData(
   const totalProfit = trades.reduce((sum, tr) => sum + tr.profit, 0);
   // 分母是这些已成交域名的 cost basis 之和，跟 totalProfit / roi 同一批交易。
   const totalInvestment = trades.reduce((sum, tr) => sum + tr.costBasisAtSale, 0);
-  const roi = realizedROIFromTrades(trades);
+  // 分享卡片讲的是「这段时间卖出的成绩」，只看成交、不含失效域名；分享入口
+  // 只在有成交时出现，没有成交的 null 兜成 0 不会被看到。
+  const roi = realizedROIFromTrades(trades) ?? 0;
 
   let bestDomain: DomainWithTags | null = null;
   let bestProfit = -Infinity;

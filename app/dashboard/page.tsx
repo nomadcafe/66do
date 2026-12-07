@@ -51,7 +51,7 @@ import { expandSellToCashReceipts } from '../../src/lib/coreCalculations';
 import { calculatePaidAmountFromInstallment } from '../../src/lib/platformFeeCalculator';
 import { getEffectiveExpiry, daysUntilEffectiveExpiry } from '../../src/lib/effectiveExpiry';
 import { expandRenewalEvents } from '../../src/lib/expandRenewalEvents';
-import { totalRealizedPnL, realizedPnLByMonth, portfolioAtCost } from '../../src/lib/realizedPnL';
+import { totalRealizedPnL, realizedPnLByMonth, portfolioAtCost, lostDomainOutcomes } from '../../src/lib/realizedPnL';
 import { getReceiptsDueSoon } from '../../src/lib/installmentDue';
 import { parseLocalCalendarDate } from '../../src/lib/localCalendarDate';
 import { mergeCsvImportWithExisting } from '../../src/lib/csvFormats/mergeWithExisting';
@@ -536,6 +536,12 @@ export default function DashboardPage() {
     return realizedPnLSeries.reduce((sum, v) => sum + v, 0);
   }, [trendWindow, allTimeRealizedPnL, realizedPnLSeries]);
 
+  // 已实现盈亏里含了几个失效域名的亏损——hero 副标题要交代
+  const lostDomainsCount = useMemo(
+    () => lostDomainOutcomes(domains, transactionsForMetrics).length,
+    [domains, transactionsForMetrics]
+  );
+
   // Hero 主指标 2：Portfolio at Cost（当前持有库存按成本）
   const portfolioCost = useMemo(
     () => portfolioAtCost(domains, transactionsForMetrics),
@@ -909,6 +915,7 @@ export default function DashboardPage() {
               realizedPnLSeries={realizedPnLSeries}
               realizedPnLLabels={monthlyRevenueLabels}
               completedSalesCount={transactionsForMetrics.filter((t) => t.type === 'sell').length}
+              lostDomainsCount={lostDomainsCount}
               portfolioAtCost={portfolioCost}
               roi={stats.roi}
               composition={composition}
@@ -925,6 +932,7 @@ export default function DashboardPage() {
                 fromSales: t('dashboard.heroFromSales'),
                 fromOneSale: t('dashboard.heroFromOneSale'),
                 noSales: t('dashboard.heroNoSales'),
+                lostSuffix: t('dashboard.heroLostSuffix'),
                 heldListed: (a, fs) => t('dashboard.heroHeldListed')
                   .replace('{active}', String(a))
                   .replace('{forSale}', String(fs)),

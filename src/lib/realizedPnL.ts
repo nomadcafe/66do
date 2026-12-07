@@ -9,12 +9,18 @@
  * 该函数不引入 estimated_value，不算未卖出的浮盈/浮亏：
  * 持有未卖的域名既不进分子也不进分母，体现"已落袋"的语义。
  *
+ * 放弃 / 过期失效的域名（isDomainLost）是**已实现亏损**：钱花出去了、域名没了，
+ * 跟卖亏了没有区别。以前这里只认 sell 交易，买 20 个各 $100、卖 1 个 $1,000、
+ * 放弃 19 个，首页写着「已实现盈亏 +$900、ROI +900%」，实际是亏了 $1,000。
+ * 现在每个失效域名按全部持有成本记一笔亏损，落在失效月（见 lostDomainOutcomes）。
+ *
  * 同一份算法在 Portfolio Performance 黄色折线（per-month）和
  * Hero Card 大数字（cumulative）共用，通过本模块的两个导出函数实现。
  */
 
 import { expandSellToCashReceipts } from './coreCalculations';
 import { holdingCostAsOf } from './renewalCostBasis';
+import { isDomainLost } from './domainLossStatus';
 import { sellGrossUSD, sellNetUSD } from './sellProceeds';
 import type { DomainWithTags, TransactionWithRequiredFields } from '../types/dashboard';
 import { localMonthKey, parseLocalCalendarDate } from './localCalendarDate';
@@ -26,7 +32,46 @@ function saleMonthStartOf(date: string): Date | null {
   return new Date(d.getFullYear(), d.getMonth(), 1);
 }
 
-/** 累计已实现盈亏（截至 asOf；缺省 = 当下） */
+/** 一个失效域名的已实现亏损 */
+export interface LostDomainOutcome {
+  domainId: string;
+  domainName: string | null | undefined;
+  /** 全部持有成本（购入 + 已发生续费 + 转移费），> 0 */
+  loss: number;
+  /** 失效日：到期日（已过去时），否则今天（手动标记放弃、到期日在未来或没填） */
+  lossDate: Date;
+}
+
+/**
+ * 放弃 / 过期失效的域名，各记一笔已实现亏损。
+ *
+ * - 判定走 isDomainLost（手动标记 expired，或过了宽限期仍未续），与表格的 −100%、
+ *   过期损失分析同一口径
+ * - 有过 sell 交易的跳过：它的成本已经在那笔成交的 cost basis 里扣过了
+ *   （例如分期中断后状态回到 active、之后又放弃），再记一次就是双算
+ */
+export function lostDomainOutcomes(
+  domains: DomainWithTags[],
+  transactions: TransactionWithRequiredFields[],
+  now: Date = new Date()
+): LostDomainOutcome[] {
+  const soldDomainIds = new Set(
+    transactions.filter((t) => t.type === 'sell').map((t) => t.domain_id)
+  );
+  const out: LostDomainOutcome[] = [];
+  for (const d of domains) {
+    if (!isDomainLost(d, now)) continue;
+    if (soldDomainIds.has(d.id)) continue;
+    const loss = holdingCostAsOf(d, transactions, now);
+    if (!(loss > 0)) continue;
+    const expiry = parseLocalCalendarDate(d.expiry_date);
+    const lossDate = expiry && expiry.getTime() <= now.getTime() ? expiry : now;
+    out.push({ domainId: d.id, domainName: d.domain_name, loss, lossDate });
+  }
+  return out;
+}
+
+/** 累计已实现盈亏（截至 asOf；缺省 = 当下）。含失效域名的亏损。 */
 export function totalRealizedPnL(
   domains: DomainWithTags[],
   transactions: TransactionWithRequiredFields[],
@@ -61,6 +106,11 @@ export function totalRealizedPnL(
       total += tradePnL * share;
     }
   }
+  // 失效判定和失效日按「现在」算，再按 asOf 截断：直接把 asOf 当 now 传进去，
+  // 到期日在 asOf 之后的域名会把失效日截到 asOf，过去的时点凭空多出一笔亏损。
+  for (const l of lostDomainOutcomes(domains, transactions)) {
+    if (l.lossDate.getTime() <= asOfMs) total -= l.loss;
+  }
   return total;
 }
 
@@ -94,6 +144,11 @@ export function realizedPnLByMonth(
       const share = r.netAmount / sellNet;
       map.set(r.monthKey, (map.get(r.monthKey) ?? 0) + tradePnL * share);
     }
+  }
+  // 失效域名的亏损落在失效月，与 totalRealizedPnL 同口径
+  for (const l of lostDomainOutcomes(domains, transactions)) {
+    const key = localMonthKey(l.lossDate);
+    map.set(key, (map.get(key) ?? 0) - l.loss);
   }
   return map;
 }
@@ -198,21 +253,25 @@ export function tradeOutcomes(
  * 已实现 ROI（百分比）：
  *   = Σ(sold profit) / Σ(sold cost basis at sale) × 100
  *
- * 跟 totalRealizedPnL 配套，分母是"已变现交易的 cost basis 总和"，不含
- * 持有未卖的域名。这样 Hero 上的"Realized P&L + Realized ROI"语义对齐：
- * 都只看完成的交易。
+ * 跟 totalRealizedPnL 配套，分母是"已了结的域名的 cost basis 总和"——卖掉的
+ * 和失效的都算，持有未卖的不算。这样 Hero 上的"Realized P&L + Realized ROI"
+ * 语义对齐：都只看已经了结的域名。
  *
  * 老的 basic.roi（= totalRevenue/totalInvestment − 1）把持有未卖的 cost
  * 也算分母，跟 Realized P&L 不在一条逻辑上，会出现 P&L 正但 ROI 负的怪现
  * 象（cost basis of held >> cumulative profit on sold）。
  *
- * 没有任何已售域名时返回 0。
+ * 没有任何已了结的域名（分母为 0）时返回 null——那是「还不知道」，不是
+ * 「打平」。以前返回 0，首页渲染成绿色的 +0.0%。
  */
 export function realizedROI(
   domains: DomainWithTags[],
   transactions: TransactionWithRequiredFields[]
-): number {
-  return realizedROIFromTrades(tradeOutcomes(domains, transactions));
+): number | null {
+  return realizedROIFromTrades(
+    tradeOutcomes(domains, transactions),
+    lostDomainOutcomes(domains, transactions)
+  );
 }
 
 /**
@@ -223,14 +282,21 @@ export function realizedROI(
  * holdingCostAsOf。走这个入口，每笔出售的 cost basis 只算一次，两个数字也
  * 不可能再各自漂移。
  */
-export function realizedROIFromTrades(trades: TradeOutcome[]): number {
+export function realizedROIFromTrades(
+  trades: TradeOutcome[],
+  losses: LostDomainOutcome[] = []
+): number | null {
   let pnl = 0;
-  let costSold = 0;
+  let cost = 0;
   for (const tr of trades) {
     pnl += tr.profit;
-    costSold += tr.costBasisAtSale;
+    cost += tr.costBasisAtSale;
   }
-  return costSold > 0 ? (pnl / costSold) * 100 : 0;
+  for (const l of losses) {
+    pnl -= l.loss;
+    cost += l.loss;
+  }
+  return cost > 0 ? (pnl / cost) * 100 : null;
 }
 
 /** Insights KPI 横条用的聚合：best sale / success rate / avg holding period */

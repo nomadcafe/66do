@@ -11,12 +11,13 @@ export interface DomainStats {
   heldDomains: number;
   soldDomains: number;
   totalRevenue: number;
-  /** Realized ROI: Σ(sold profit) / Σ(sold cost basis) × 100. Aligns with
-   *  Hero's Realized P&L semantic — both reflect only completed trades.
+  /** Realized ROI over closed-out domains: sold ones plus dropped / lapsed ones
+   *  (a full loss). null when nothing has been closed out yet — "unknown", not
+   *  break-even. Aligns with Hero's Realized P&L.
    *  The previous basic.roi (= totalRevenue/totalInvestment − 1) included
    *  cost basis of held inventory, so it could be deeply negative while
    *  Realized P&L is positive. */
-  roi: number;
+  roi: number | null;
 }
 
 export function useDomainStats(
