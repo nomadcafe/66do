@@ -2,7 +2,7 @@
 
 Living document. Add items at the bottom of the appropriate section as they come up; archive done items into a dated bullet under **Recently shipped**. Keep entries one or two lines each — link out for design rationale.
 
-Last updated: 2026-05-23 (delete-account UI + cascade endpoint shipped)
+Last updated: 2026-12-07 (backfilled Recently shipped for 2026-06 → 2026-10)
 
 ---
 
@@ -54,7 +54,7 @@ These are feature-level bets, not infra follow-ups. Listed roughly in descending
 ### 1. Registrar sync — top adoption unlock
 
 - [x] **Smart CSV import** — partial answer shipped 2026-05-02. Adapter layer at `src/lib/csvFormats/` recognises GoDaddy / Namecheap / Dynadot / Spaceship exports automatically; merge-by-name preserves user-filled fields; covers ~95% of "I have hundreds of domains, please don't make me type them" without storing any registrar credentials. Adding more registrars = one file each.
-- [ ] **API-based auto-sync** (deferred). Re-importing a CSV does *not* refresh expiry dates today (see "Detect renewals from a CSV re-import" below); a real registrar API integration would close that loop with a daily cron. Pursue when a Pro user asks for it specifically — until then the security cost (encrypted credential store, IP-whitelist headaches with Namecheap) outweighs the marginal value over CSV. GoDaddy / Dynadot / Spaceship would be easiest first targets (no IP whitelist).
+- [ ] **API-based auto-sync** (deferred). Re-importing a CSV does *not* refresh expiry dates today (see "Detect renewals from a CSV re-import" under **Next** above); a real registrar API integration would close that loop with a daily cron. Pursue when a Pro user asks for it specifically — until then the security cost (encrypted credential store, IP-whitelist headaches with Namecheap) outweighs the marginal value over CSV. GoDaddy / Dynadot / Spaceship would be easiest first targets (no IP whitelist).
 
 ### 2. Bookkeeping → Advisor (positioning shift)
 
@@ -103,6 +103,16 @@ So we don't re-litigate these:
 
 ## Recently shipped
 
+- 2026-10-27 — DB hardening (`21f7913`): child-table RLS (`domain_transactions`, `installment_receipts`) now also checks the parent row belongs to the caller; every `SECURITY DEFINER` function has a pinned `search_path`. Both migrations applied 2026-10-27.
+- 2026-09-19 — Insights: **Sales by Platform** (net proceeds and fees per marketplace, with time window, per-sale drill-down, and a fix-it entry for sales with no platform recorded) and **Annual Expenses** (spend per year, split by category) (`219ada6`, `a4e3186`, `88f07f3`, `17f100c`).
+- 2026-09-19 — Write paths: `user_id` filtering on update/delete is enforced by the type system rather than by caller discipline (`1d00475`); partial PUTs no longer null out omitted fields (`6acdf64`); `/api/auth/events` rate-limited (`cb39eb6`).
+- 2026-09-19 — Transactions show category / platform / receipt link (`3e35d88`); CSV import no longer misreads some amounts by 100× (`c6d6f6d`).
+- 2026-09-13 — Domain timeline includes archived renewals for CSV-imported domains (`3b273ca`); expiry visible on the mobile domain list (`0e88de8`); open-redirect guard unified into one implementation (`5d6f319`).
+- 2026-09-06 — Platform fee can be entered as an amount, not only a %; Spaceship fee rate stored per transaction (10% default from 2026-09); Investment distribution weighted by capital instead of domain count (`4563c40`, `28f2f10`, `e5c444c`).
+- 2026-08-25 — Cost basis: `buy` transactions count as acquisition cost (transaction first, domain record as fallback); `transfer` fees count toward holding cost and can extend expiry (`49e3020`, `b7f4f37`, `b4bafb0`).
+- 2026-08-10 — Installment receipts editable / deletable, writes go through `/api/installment-receipts` with field validation (`5eff0ce`, `5b72c7a`).
+- 2026-06-06 — Domains lapsed past the 30-day grace period count as losses automatically (`a2686fc`).
+- 2026-05-11 — iCal renewal-calendar subscription retired in favour of the in-app "This Week" card (`709952a`); columns dropped by `drop_ical_columns.sql`.
 - 2026-05-23 — Delete account UI + cascade. New `POST /api/auth/delete-account` endpoint (Bearer-auth, write-rate-limited, service-role) records the `account_delete` audit row, deletes `public.users` mirror, then `auth.admin.deleteUser` to cascade `domains` / `domain_transactions` / `auth_events` / `installment_receipts`. New `AccountDangerZonePanel` mounts below Recent Activity in Settings → Security; type-the-email-to-confirm flow, signs out + redirects to `/` on success. zh/en strings added.
 - 2026-05-03 — Fix auth_events silent-failure bug: client never called `fireSignInNotification` because Supabase SDK's `detectSessionInUrl` consumed the URL hash before the page handler ran, leaving the setSession/verifyOtp branches unreachable. Added the call to the early-return path in both `/auth/magic-link` and `/auth/callback`. Recent Activity panel now actually populates.
 - 2026-05-03 — Data-storage audit: confirmed all date columns are `date` typed in prod (repo's old TEXT migration was superseded), all expected FKs exist with CASCADE, 0 orphan transaction rows. Added `database/_audit_schema_state.sql` to keep the audit queries reproducible.
