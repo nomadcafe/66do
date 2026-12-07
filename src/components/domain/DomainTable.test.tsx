@@ -178,7 +178,7 @@ describe('DomainTable ROI 列', () => {
       </I18nProvider>
     );
 
-  it('持有中没填估值时显示「—」，而不是绿色的 +0.0%', () => {
+  it('持有中显示「—」，而不是绿色的 +0.0%', () => {
     const { container } = renderWith(withRoi({ estimated_value: 0, status: 'active' }));
     const cell = roiCell(container);
     expect(cell.textContent).toContain(String.fromCharCode(8212));
@@ -186,16 +186,16 @@ describe('DomainTable ROI 列', () => {
     expect(cell.querySelector('.text-emerald-600')).toBeNull();
   });
 
-  it('填了估值时标成浮动收益（带 ~ 前缀）', () => {
+  it('持有中填了估值也显示「—」，不按估值推算浮盈', () => {
     const { container } = renderWith(
       withRoi({ estimated_value: 4000, purchase_cost: 1000, status: 'active' })
     );
     const cell = roiCell(container);
-    expect(cell.textContent).toContain('~');
-    expect(cell.textContent).toContain('300.0%');
+    expect(cell.textContent).toContain(String.fromCharCode(8212));
+    expect(cell.textContent).not.toContain('%');
   });
 
-  it('已成交的 ROI 不带 ~，是实打实的', () => {
+  it('已成交显示真实 ROI', () => {
     const txs = [{
       id: 't1', domain_id: 'd0', type: 'sell', amount: 5000, net_amount: 5000,
       platform_fee: 0, currency: 'USD', date: '2026-04-01',
@@ -205,7 +205,6 @@ describe('DomainTable ROI 列', () => {
       txs
     );
     const cell = roiCell(container);
-    expect(cell.textContent).not.toContain('~');
     expect(cell.textContent).toContain('400.0%');
   });
 });

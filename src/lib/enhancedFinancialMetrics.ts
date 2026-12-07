@@ -34,7 +34,7 @@ interface DomainROI {
  *   - 这个（enhancedFinancialMetrics）：TransactionList 的成交行用，回答
  *     「这笔成交赚了多少」，不看 estimated_value。
  *   - financialCalculations.calculateDomainROI：DomainTable / DomainCard 用，
- *     持有中的域名会用 estimated_value 代入，回答「这个米现在值多少」。
+ *     多覆盖过期冲销（−100%）和持有中（无回报）两种状态。两边都不看 estimated_value。
  * 成本口径两边一致（都走 renewalCostBasis）；已出售那一支的收入现在也同源。
  */
 // 计算单个域名的ROI

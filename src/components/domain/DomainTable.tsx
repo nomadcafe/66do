@@ -645,20 +645,19 @@ const DomainTable = memo(function DomainTable({ domains, transactions = [], metr
                     </td>
                     <td className="px-4 py-3">
                       {/* 这一列以前只渲染一个数字，四种情况分不出来。最糟的是
-                          「持有中但没填估值」：calculateDomainROI 返回 0，渲染
-                          成绿色的 +0.0%，读起来是"打平"，实际意思是"不知道"。
-                          CSV 刚导进来的组合整张表会铺满绿色 +0.0%，而那些域名
-                          此刻全是净支出。 */}
+                          「持有中」：calculateDomainROI 返回 0，渲染成绿色的
+                          +0.0%，读起来是"打平"，实际意思是"还没卖"。持有中
+                          不拿估值算浮盈——估值没有依据，回报率只认真实成交。 */}
                       {roiInfo.roi === null ? (
                         <div
                           className="text-sm text-stone-400"
                           title={
-                            // roi 为 null 有两种来源：持有中没填估值（unknown），
+                            // roi 为 null 有两种来源：持有中（holding），
                             // 以及已成交但 cost basis 是 0（realized，比值除不了）。
                             // 两种都渲染成「—」，但原因不同，提示语不能混。
                             roiInfo.kind === 'realized'
                               ? t('domainList.table.roiNoCostBasisHint')
-                              : t('domainList.table.roiUnknownHint')
+                              : t('domainList.table.roiHoldingHint')
                           }
                         >
                           —
@@ -668,15 +667,7 @@ const DomainTable = memo(function DomainTable({ domains, transactions = [], metr
                           className={`text-sm font-medium ${
                             roiInfo.roi >= 0 ? 'text-emerald-600' : 'text-rose-600'
                           }`}
-                          title={
-                            roiInfo.kind === 'unrealized'
-                              ? t('domainList.table.roiUnrealizedHint')
-                              : undefined
-                          }
                         >
-                          {roiInfo.kind === 'unrealized' && (
-                            <span className="text-stone-400 mr-0.5" aria-hidden>~</span>
-                          )}
                           {roiInfo.roi >= 0 ? '+' : ''}{roiInfo.roi.toFixed(1)}%
                         </div>
                       )}

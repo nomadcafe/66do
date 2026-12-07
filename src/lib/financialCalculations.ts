@@ -20,7 +20,6 @@ type RoiDomain = {
   status: string;
   sale_price?: number | null;
   platform_fee?: number | null;
-  estimated_value?: number | null;
   expiry_date?: string | null;
 };
 
@@ -93,11 +92,13 @@ function sellTxsOf(domain: RoiDomain, transactions?: RoiTransactions) {
  *   域名行上的 sale_price − platform_fee 存档字段
  *
  * 与 enhancedFinancialMetrics.calculateDomainROI（同名，TransactionList 用）的
- * 区别：成本口径两边一致，收入口径这边多一条「持有中用 estimated_value 代入」
- * 的未实现分支——表格要的是"现在值多少"，交易列表要的是"这笔成交赚了多少"。
- * 已出售那一支现在两边同源，不会再各说各话。
+ * 区别：这边多覆盖「过期冲销」和「持有中」两种状态；已出售那一支两边同源。
  * - 过期：视为 -100%
- * - 持有中且有预估价值：净收入用 estimated_value 代入
+ * - 持有中：返回 0（没有成交就没有回报）。
+ *
+ * 以前持有中会拿 estimated_value 代入算「浮盈」。去掉了：估值是用户手填或
+ * 导入的拍脑袋数字，绝大多数域名根本没填，拿它算出来的百分比看着精确、
+ * 其实没有依据。回报率只认真实成交。
  *
  * 成本为 0 时返回 0（比值没有定义，这里只能给个数）。调用方要区分「打平」和
  * 「除不了」，走 domainRoiWithKind —— 它在这种情况下返回 roi: null。
@@ -125,10 +126,6 @@ export function calculateDomainROI(
   // 已放弃续费，或过期超过宽限期未续 → 视为 -100%（口径见 domainLossStatus）
   if (isDomainLost(domain)) return -100;
 
-  if (domain.estimated_value != null && domain.estimated_value > 0) {
-    return ((domain.estimated_value - totalHoldingCost) / totalHoldingCost) * 100;
-  }
-
   return 0;
 }
 
@@ -136,20 +133,18 @@ export function calculateDomainROI(
 export type DomainRoiKind =
   /** 已成交，钱到账了 */
   | 'realized'
-  /** 持有中，按用户填的 estimated_value 折算出来的账面浮盈/浮亏 */
-  | 'unrealized'
   /** 放弃续费 / 过期未续，全额冲销 */
   | 'lost'
-  /** 持有中但没填估值——没有依据，不是 0% */
-  | 'unknown';
+  /** 持有中，还没成交——没有回报可言，不是 0% */
+  | 'holding';
 
 /**
  * 带出处的域名 ROI。
  *
- * calculateDomainROI 只返回一个 number，四种完全不同的情况被压成同一个数字：
- * 已实现收益、按用户手填估值算的浮盈、−100% 的冲销，以及"没填估值"。
+ * calculateDomainROI 只返回一个 number，几种完全不同的情况被压成同一个数字：
+ * 已实现收益、−100% 的冲销，以及"还没卖"。
  * 最后那种返回 0，在列表里被渲染成**绿色的 +0.0%**——读起来是"打平"，实际
- * 意思是"不知道"。CSV 刚导进来、还没填任何估值的组合，整张表会铺满绿色的
+ * 意思是"不知道"。CSV 刚导进来的组合，整张表会铺满绿色的
  * +0.0%，而那些域名此刻全是净支出。
  *
  * 金额口径与 calculateDomainROI 完全一致，这里只多告诉调用方「这个数算不算数」。
@@ -162,7 +157,7 @@ export function domainRoiWithKind(
     // cost basis 为 0（抢注 / 白嫖来的米，或成本压根没录）时 ROI 没有定义：
     // 分母是 0，任何正收益都是无穷大。calculateDomainROI 在这里兜底返回 0，
     // 于是一个 $0 成本卖出 $10,000 的域名在表格里渲染成**绿色的 +0.0%**——
-    // 跟"持有中没填估值"那档一模一样的读法错误（那档已经修成 null 了）。
+    // 跟"持有中"那档一模一样的读法错误（那档已经修成 null 了）。
     // realizedPnL.tradeOutcomes 早就是 `costBasis > 0 ? … : null`，这里对齐它。
     //
     // kind 仍然是 realized：这笔交易确确实实成交了、profit 也算得出来，
@@ -173,10 +168,7 @@ export function domainRoiWithKind(
     return { roi: calculateDomainROI(domain, transactions), kind: 'realized' };
   }
   if (isDomainLost(domain)) return { roi: -100, kind: 'lost' };
-  if (domain.estimated_value != null && domain.estimated_value > 0) {
-    return { roi: calculateDomainROI(domain, transactions), kind: 'unrealized' };
-  }
-  return { roi: null, kind: 'unknown' };
+  return { roi: null, kind: 'holding' };
 }
 
 // 格式化货币
