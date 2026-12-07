@@ -224,24 +224,10 @@ describe('失效域名计入已实现亏损', () => {
   });
 });
 
-describe('过期未续但没标记失效的域名', () => {
-  // 到期日可能只是没更新（在注册商那边续了没回来改）。只有用户标成 expired
-  // 才算放弃；在那之前它照常算持有成本，不计入亏损。
-  const lapsed = domain({ id: 'gone', status: 'active', purchase_cost: 300, expiry_date: '2023-05-01' });
-  const held = domain({ id: 'h', status: 'active', purchase_cost: 50, expiry_date: '2099-01-01' });
-
-  it('仍算持有成本', () => {
-    expect(portfolioAtCost([lapsed, held], [])).toBe(350);
-  });
-
-  it('不计入已实现亏损', () => {
-    expect(lostDomainOutcomes([lapsed], [])).toHaveLength(0);
-    expect(totalRealizedPnL([lapsed], [])).toBe(0);
-  });
-
-  it('标成 expired 之后才计亏，并退出持有成本', () => {
-    const marked = { ...lapsed, status: 'expired' } as DomainWithTags;
-    expect(lostDomainOutcomes([marked], [])).toHaveLength(1);
-    expect(portfolioAtCost([marked, held], [])).toBe(50);
+describe('portfolioAtCost 不含已失效的域名', () => {
+  it('过宽限期未续、状态仍是 active 的域名已计入已实现亏损，不再算持有成本', () => {
+    const lapsed = domain({ id: 'gone', status: 'active', purchase_cost: 300, expiry_date: '2023-05-01' });
+    const held = domain({ id: 'h', status: 'active', purchase_cost: 50, expiry_date: '2099-01-01' });
+    expect(portfolioAtCost([lapsed, held], [])).toBe(50);
   });
 });

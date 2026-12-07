@@ -3,7 +3,7 @@
 // 与 Portfolio Performance 紫色 Renewal cost 折线、Dashboard YTD tile 共享同一
 // 事件流口径。否则只有逐笔 renew tx 的域名能进 actual，archive 续费会消失。
 
-import { isExpiredButNotMarked } from './domainLossStatus';
+import { isDomainLost } from './domainLossStatus';
 import type { TransactionWithRequiredFields } from '../types/transaction';
 import { expandRenewalEvents } from './expandRenewalEvents';
 import { UNKNOWN_REGISTRAR } from './upcomingRenewals';
@@ -354,10 +354,10 @@ export function computeAdvancedRenewalPanelData(
   const pastYears = options?.pastYears ?? 2;
   const futureYears = options?.futureYears ?? 3;
   const anchorYear = options?.anchorYear ?? new Date().getFullYear();
-  // 预测、覆盖率、涨跌趋势只看能预测的：剔除已售 / 已弃，以及过了宽限期仍未续
-  // 的（到期日太旧，推不出可信的下一次续费）。for_sale 仍在持有，仍需续费。
+  // 预测、覆盖率、涨跌趋势只看还在手上的：剔除已售 / 已弃，以及过了宽限期仍未
+  // 续的（isDomainLost）。for_sale 仍在持有，仍需续费。
   const activeDomains = domains.filter(
-    (d) => d.status !== 'sold' && d.status !== 'expired' && !isExpiredButNotMarked(d, options?.now)
+    (d) => d.status !== 'sold' && d.status !== 'expired' && !isDomainLost(d, options?.now)
   );
 
   const coverage = computeForecastCoverage(activeDomains);

@@ -185,7 +185,7 @@ export function formatCurrency(
 
 /**
  * 过期域名损失口径（与续费持有成本一致）：
- * - 计入条件：用户标成已失效（status=expired，见 isDomainLost）。过期未续但没标记的不算
+ * - 计入条件：status=expired，或过期超过 EXPIRY_GRACE_DAYS 仍未续费（见 isDomainLost）
  * - 损失金额 = 购买成本 + renewal_count × renewal_cost（已发生续费成本）
  * - 视为全额冲销：未扣减任何售出/回款；若曾部分出售需在交易层单独体现
  * - 无 expiry_date 但 status=expired 时，仍计入列表；年度归桶优先用 purchase_date 年，否则归入 unknown
