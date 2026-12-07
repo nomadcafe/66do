@@ -539,7 +539,15 @@ export default function TransactionForm({
       // 须等待持久化完成再关窗；否则用户刷新时 saveData 可能仍在遍历域名，交易尚未 insert
       await Promise.resolve(onSave(finalFormDataClean, { keepFormOpen: keepOpen }));
 
-      if (finalFormDataClean.type === 'sell' && onSaleComplete) {
+      // 「恭喜成交」只在新记一笔出售时弹：编辑已有出售（改个备注、改平台费）
+      // 不是又卖了一次；取消的分期不是成交；「保存并继续添加」时表单还开着，
+      // 弹窗会叠在表单上面。
+      const isNewLiveSale =
+        !transaction &&
+        !keepOpen &&
+        !(finalFormDataClean.payment_plan === 'installment' &&
+          finalFormDataClean.installment_status === 'cancelled');
+      if (finalFormDataClean.type === 'sell' && isNewLiveSale && onSaleComplete) {
         const sold = domains.find((d) => d.id === finalFormDataClean.domain_id);
         if (sold) {
           onSaleComplete(finalFormDataClean, sold);
