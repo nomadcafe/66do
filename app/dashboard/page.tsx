@@ -61,7 +61,7 @@ import {
   Globe,
   Sparkles,
 } from 'lucide-react';
-import { isDomainLost } from '../../src/lib/domainLossStatus';
+import { isExpiredButNotMarked } from '../../src/lib/domainLossStatus';
 
 // Domain and Transaction types are now imported from supabaseService
 // DomainStats is now imported from useDomainStats hook
@@ -553,9 +553,7 @@ export default function DashboardPage() {
   const composition = useMemo(() => {
     let active = 0, forSale = 0, sold = 0, expired = 0;
     for (const d of domains) {
-      // 过宽限期未续、状态仍是 active / for_sale 的，已按失效计亏，归「失效」
-      if ((d.status === 'active' || d.status === 'for_sale') && isDomainLost(d)) expired++;
-      else if (d.status === 'active') active++;
+      if (d.status === 'active') active++;
       else if (d.status === 'for_sale') forSale++;
       else if (d.status === 'sold') sold++;
       else if (d.status === 'expired') expired++;
@@ -611,7 +609,8 @@ export default function DashboardPage() {
     );
     return domains.filter((d) => {
       if (d.status !== 'active') return false;
-      if (isDomainLost(d)) return false;
+      // 逾期未续的另有「逾期未续」标记要用户核对，不混进这张卡
+      if (isExpiredButNotMarked(d)) return false;
       if (!d.purchase_date) return false;
       if (soldDomainIds.has(d.id)) return false;
       const purchasedAt = parseLocalCalendarDate(d.purchase_date);
@@ -623,7 +622,7 @@ export default function DashboardPage() {
   // 没有购买日期、判断不了持有多久的持有中域名（注册商 CSV 导入的常见情形）。
   // 以前直接跳过，卡片于是写着「持有时间都在合理期内」——没有数据被说成一切正常。
   const undatedHeldCount = useMemo(
-    () => domains.filter((d) => d.status === 'active' && !d.purchase_date && !isDomainLost(d)).length,
+    () => domains.filter((d) => d.status === 'active' && !d.purchase_date && !isExpiredButNotMarked(d)).length,
     [domains]
   );
 

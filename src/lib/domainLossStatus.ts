@@ -1,11 +1,13 @@
 // 域名是否构成"已实现损失"的统一判定。
 //
-// 设计：到期 ≠ 立即损失。域名过了 expiry_date 后，注册商仍有宽限期可续，
-// 持有者也常常会续。所以刚过期只是"待续费"信号（dashboard 负责提醒），
-// 只有过了宽限期仍未续费，才把它当作已实现损失计入财务口径。
+// 只认用户手动标记的「已失效」（status = expired）。
 //
-// 这里只读 status / expiry_date，不修改任何状态字段——状态仍由用户手动维护。
-// ROI(-100%) 与过期损失统计共用本判定，保证两处口径一致。
+// 以前过期超过 30 天宽限期、状态仍是 active / for_sale 的也自动算损失。但判断
+// 依据是库里的 expiry_date，而它很可能是旧的：很多人在注册商那边续费后没回来
+// 更新，重新导入 CSV 也不会刷新到期日。于是仍在手上的域名被当成放弃，从持有
+// 成本里拿掉、计入亏损。现在这类域名照常算持有，只挂一个「逾期未续」标记
+// （isExpiredButNotMarked）提醒用户核对：真放弃了就标成已失效，续过了就更新
+// 到期日。
 
 import { parseLocalCalendarDate } from './localCalendarDate';
 
@@ -15,51 +17,35 @@ const DAY_MS = 86_400_000;
 export const EXPIRY_GRACE_DAYS = 30;
 
 /**
- * 该域名是否已构成损失？
- * - status === 'sold'    → 否（已出售，盈亏走交易口径）
- * - status === 'expired' → 是（用户手动放弃，立即计入，不走宽限期）
- * - 其它状态             → 仅当 expiry_date 已过去超过 graceDays 才计入
- *                          （expiry_date 缺失或非法时视为未损失）
+ * 该域名是否已构成损失：仅当用户手动标成「已失效」（status === 'expired'）。
+ * 已售的盈亏走交易口径；过期未续但没标记的仍算持有（见文件头注释）。
  */
-export function isDomainLost(
-  domain: { status: string; expiry_date?: string | null },
-  now: Date = new Date(),
-  graceDays: number = EXPIRY_GRACE_DAYS
-): boolean {
-  if (domain.status === 'sold') return false;
-  if (domain.status === 'expired') return true;
-  if (!domain.expiry_date) return false;
-
-  const expiry = parseLocalCalendarDate(domain.expiry_date);
-  if (!expiry) return false;
-
-  return now.getTime() - expiry.getTime() > graceDays * DAY_MS;
+export function isDomainLost(domain: { status: string }): boolean {
+  return domain.status === 'expired';
 }
 
 /**
- * 还在手上：active / for_sale，且没有过宽限期失效。
- *
- * 过期很久、状态却还是 active 的域名，ROI 已按 −100%、已实现盈亏已按失效计亏；
- * 再把它算进持有数、持仓分布、持有成本，同一个域名就既是损失又是库存。
+ * 还在手上：active / for_sale。过期未续但用户没标记失效的也算——到期日可能
+ * 只是没更新，真放弃了用户会标成 expired。
  */
-export function isHeldDomain(
-  domain: { status: string; expiry_date?: string | null },
-  now: Date = new Date()
-): boolean {
-  if (domain.status !== 'active' && domain.status !== 'for_sale') return false;
-  return !isDomainLost(domain, now);
+export function isHeldDomain(domain: { status: string }): boolean {
+  return domain.status === 'active' || domain.status === 'for_sale';
 }
 
 /**
- * 客观已损失、但用户尚未手动标记的域名：status 仍是 active/for_sale，
- * 却已过宽限期未续。用于在不改写 status 的前提下，给界面徽章加"逾期未续"提示，
- * 与用户手动标记的 expired（已主动放弃）区分开。
+ * 过期超过宽限期仍未续、但用户没标成已失效的域名：status 仍是 active / for_sale。
+ * 不算损失、照常算持有成本，只用来：
+ * - 在界面上挂「逾期未续」标记，提醒用户核对到期日或标记放弃
+ * - 跳过续费预测（从早已过去的到期日往后推出来的续费是凭空编的）
  */
 export function isExpiredButNotMarked(
   domain: { status: string; expiry_date?: string | null },
   now: Date = new Date(),
   graceDays: number = EXPIRY_GRACE_DAYS
 ): boolean {
-  if (domain.status === 'expired' || domain.status === 'sold') return false;
-  return isDomainLost(domain, now, graceDays);
+  if (domain.status !== 'active' && domain.status !== 'for_sale') return false;
+  if (!domain.expiry_date) return false;
+  const expiry = parseLocalCalendarDate(domain.expiry_date);
+  if (!expiry) return false;
+  return now.getTime() - expiry.getTime() > graceDays * DAY_MS;
 }

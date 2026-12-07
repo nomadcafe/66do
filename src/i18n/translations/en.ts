@@ -486,7 +486,7 @@ const en = {
       expired: 'Expired',
       overdueUnrenewed: 'Lapsed',
       overdueUnrenewedTooltip:
-        'Past expiry by more than the 30-day grace period without renewal — counted as a loss. Status is left unchanged; mark it Expired to confirm you have given it up.',
+        'More than 30 days past expiry with no renewal on record. If you renewed it at the registrar, update the expiry date; if you have given it up, mark it Expired so it is booked as a loss.',
       critical: 'Critical',
       urgent: 'Urgent',
       normal: 'Normal',

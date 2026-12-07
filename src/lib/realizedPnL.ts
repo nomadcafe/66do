@@ -9,7 +9,7 @@
  * 该函数不引入 estimated_value，不算未卖出的浮盈/浮亏：
  * 持有未卖的域名既不进分子也不进分母，体现"已落袋"的语义。
  *
- * 放弃 / 过期失效的域名（isDomainLost）是**已实现亏损**：钱花出去了、域名没了，
+ * 用户标成已失效（放弃）的域名（isDomainLost）是**已实现亏损**：钱花出去了、域名没了，
  * 跟卖亏了没有区别。以前这里只认 sell 交易，买 20 个各 $100、卖 1 个 $1,000、
  * 放弃 19 个，首页写着「已实现盈亏 +$900、ROI +900%」，实际是亏了 $1,000。
  * 现在每个失效域名按全部持有成本记一笔亏损，落在失效月（见 lostDomainOutcomes）。
@@ -45,8 +45,8 @@ export interface LostDomainOutcome {
 /**
  * 放弃 / 过期失效的域名，各记一笔已实现亏损。
  *
- * - 判定走 isDomainLost（手动标记 expired，或过了宽限期仍未续），与表格的 −100%、
- *   过期损失分析同一口径
+ * - 判定走 isDomainLost（用户手动标成 expired），与表格的 −100%、过期损失分析
+ *   同一口径。过期未续但没标记的不算——到期日可能只是没更新
  * - 有过 sell 交易的跳过：它的成本已经在那笔成交的 cost basis 里扣过了
  *   （例如分期中断后状态回到 active、之后又放弃），再记一次就是双算
  */
@@ -60,7 +60,7 @@ export function lostDomainOutcomes(
   );
   const out: LostDomainOutcome[] = [];
   for (const d of domains) {
-    if (!isDomainLost(d, now)) continue;
+    if (!isDomainLost(d)) continue;
     if (soldDomainIds.has(d.id)) continue;
     const loss = holdingCostAsOf(d, transactions, now);
     if (!(loss > 0)) continue;
@@ -155,7 +155,7 @@ export function realizedPnLByMonth(
 
 /**
  * 持有库存的 cost basis（"Portfolio at Cost"）。
- * 只统计 status ∈ {active, for_sale} 且未失效的域名，按截至 asOf 的 holdingCostAsOf 累加。
+ * 只统计 status ∈ {active, for_sale} 的域名（过期未续但没标记失效的也算），按截至 asOf 的 holdingCostAsOf 累加。
  * sold / expired 已经退出库存，归 Realized P&L 或沉没成本。
  */
 export function portfolioAtCost(
@@ -166,9 +166,6 @@ export function portfolioAtCost(
   let total = 0;
   for (const d of domains) {
     if (d.status !== 'active' && d.status !== 'for_sale') continue;
-    // 过宽限期未续的已经在 Realized P&L 里按失效计亏，再算持有成本就是同一笔
-    // 钱记两次
-    if (isDomainLost(d, asOf)) continue;
     total += holdingCostAsOf(d, transactions, asOf);
   }
   return total;
