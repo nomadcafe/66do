@@ -366,7 +366,7 @@ const en = {
       renewalCountPlaceholder: 'Enter renewal count',
       baselineRenewalAsOfLabel: 'Renewal cost baseline',
       baselineRenewalAsOfHelp:
-        'Renew transactions dated on or after this date are added to holding cost. Earlier renewals are summarized by Renewal Count × Renewal Cost. Clear to ignore renew transactions entirely (legacy behavior).',
+        'Renewals before this date are treated as already included in Renewal Count and priced at Renewal Cost. Renew transactions on or after it count at their actual amount. Clear it to count every renew transaction at its actual amount, with the remaining renewals priced at Renewal Cost.',
       updating: 'Updating…',
       adding: 'Adding…',
       updateDomain: 'Update Domain',
@@ -829,7 +829,7 @@ const en = {
       renewalCountPlaceholder: 'Enter renewal count',
       baselineRenewalAsOfLabel: 'Renewal cost baseline',
       baselineRenewalAsOfHelp:
-        'Renew transactions dated on or after this date are added to holding cost. Earlier renewals are summarized by Renewal Count × Renewal Cost. Clear to ignore renew transactions entirely (legacy behavior).',
+        'Renewals before this date are treated as already included in Renewal Count and priced at Renewal Cost. Renew transactions on or after it count at their actual amount. Clear it to count every renew transaction at its actual amount, with the remaining renewals priced at Renewal Cost.',
       domainFormTitleEdit: 'Edit Domain',
       domainFormTitleAdd: 'Add New Domain',
       updateDomain: 'Update Domain',

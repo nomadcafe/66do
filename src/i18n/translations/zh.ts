@@ -360,7 +360,7 @@ const zh = {
       renewalCountPlaceholder: '输入已续费次数',
       baselineRenewalAsOfLabel: '续费成本基线日',
       baselineRenewalAsOfHelp:
-        '基线日及之后的 renew 交易会累加到持有成本；之前的续费由「已续费次数 × 续费成本」一次性概括。清空则不按交易叠加（旧版行为）。',
+        '基线日之前的续费视为已经算在「已续费次数」里，按续费成本估算；基线日及之后记的续费交易按实际金额计入。清空则所有续费交易都按实际金额计入，其余次数按续费成本估算。',
       updating: '更新中…',
       adding: '添加中…',
       updateDomain: '更新域名',
@@ -823,7 +823,7 @@ const zh = {
       renewalCountPlaceholder: '输入已续费次数',
       baselineRenewalAsOfLabel: '续费成本基线日',
       baselineRenewalAsOfHelp:
-        '基线日及之后的 renew 交易会累加到持有成本；之前的续费由「已续费次数 × 续费成本」一次性概括。清空则不按交易叠加（旧版行为）。',
+        '基线日之前的续费视为已经算在「已续费次数」里，按续费成本估算；基线日及之后记的续费交易按实际金额计入。清空则所有续费交易都按实际金额计入，其余次数按续费成本估算。',
       domainFormTitleEdit: '编辑域名',
       domainFormTitleAdd: '添加新域名',
       updateDomain: '更新域名',
