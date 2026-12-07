@@ -582,8 +582,13 @@ const DomainTable = memo(function DomainTable({ domains, transactions = [], metr
                                 : 'text-stone-400 italic'
                             }`}
                           >
+                            {/* renewal_cost 是「一次续费」的价格，不是年价：2 年一续的
+                                $140 以前显示成 $140/yr。周期 1 年时才写「/年」。 */}
                             {domain.renewal_cost && domain.renewal_cost > 0
-                              ? `${formatCurrency(domain.renewal_cost)}/yr`
+                              ? (Math.max(1, domain.renewal_cycle || 1) === 1
+                                  ? t('domainList.table.renewalPerYear')
+                                  : t('domainList.table.renewalPerCycle').replace('{years}', String(Math.max(1, domain.renewal_cycle || 1)))
+                                ).replace('{amount}', formatCurrency(domain.renewal_cost))
                               : t('domainList.table.costNotSet')}
                           </button>
                         )}

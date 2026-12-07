@@ -929,6 +929,8 @@ const en = {
         expiredText: 'Expired',
         viewDetails: 'View Details',
         renewDomain: 'Renew',
+        renewalPerYear: '{amount}/yr',
+        renewalPerCycle: '{amount}/{years}yr',
         editDomain: 'Edit Domain',
         shareSale: 'Share Sale',
         deleteDomain: 'Delete Domain',

@@ -233,3 +233,25 @@ describe('DomainTable ROI 列', () => {
     expect(cell.textContent).toContain('400.0%');
   });
 });
+
+describe('DomainTable 续费价格', () => {
+  const one = (over: Record<string, unknown>) =>
+    [{ ...makeDomains(1)[0], ...over }] as unknown as DomainWithTags[];
+  const renderOne = (over: Record<string, unknown>) =>
+    render(
+      <I18nProvider>
+        <DomainTable domains={one(over)} transactions={[]} onEdit={vi.fn()} onDelete={vi.fn()} onView={vi.fn()} onUpdateDomain={vi.fn()} />
+      </I18nProvider>
+    );
+
+  it('一年一续写「/yr」', () => {
+    const { container } = renderOne({ renewal_cost: 12, renewal_cycle: 1 });
+    expect(container.textContent).toMatch(/\$12\.00\/yr/);
+  });
+
+  it('两年一续写「/2yr」，不把一次续费的价格当年价', () => {
+    const { container } = renderOne({ renewal_cost: 140, renewal_cycle: 2 });
+    expect(container.textContent).toMatch(/\$140\.00\/2yr/);
+    expect(container.textContent).not.toMatch(/\$140\.00\/yr/);
+  });
+});
