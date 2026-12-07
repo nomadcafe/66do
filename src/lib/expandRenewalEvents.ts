@@ -36,8 +36,7 @@
  */
 
 import type { TransactionWithRequiredFields } from '../types/transaction';
-import { transferTxsForDomain } from './txIndex';
-import { archiveRenewalCount, knownRenewalTxs } from './renewalCostBasis';
+import { archiveRenewalDates, knownRenewalTxs } from './renewalCostBasis';
 import { addYearsClamped, parseLocalCalendarDate } from './localCalendarDate';
 
 export type RenewalEventSource = 'archive' | 'transaction' | 'projected';
@@ -85,7 +84,6 @@ export function expandRenewalEvents(
   options?: ExpandRenewalEventsOptions,
 ): RenewalEvent[] {
   const events: RenewalEvent[] = [];
-  const purchase = parseLocalDate(domain.purchase_date);
   // 锚点 = expiry_date，退而求其次 next_renewal_date。后者是同一个概念的另一列
   // （DomainForm 有输入框、domainPayloads/validation 都当一等字段落库），是用户
   // 给的**精确**日期，所以和 expiry_date 同等对待。
@@ -115,49 +113,13 @@ export function expandRenewalEvents(
   // that split so the chart and the cost basis can't drift apart.
   const knownTxs = knownRenewalTxs(costFields, transactions);
 
-  // Total years those transactions added to expiry — the backwards walk below
-  // needs it, since their years sit on top of expiry_date.
-  let knownTxTotalYears = 0;
-  for (const t of knownTxs) {
-    // tx.renewal_period_years is the years that tx added to expiry.
-    // Falls back to domain.renewal_cycle if missing/null.
-    knownTxTotalYears += Math.max(1, Math.floor(t.renewal_period_years ?? cycle) || cycle);
-  }
-
-  // Registrar transfers can also push expiry out (a transfer-in usually adds a
-  // year). Those years sit on top of expiry_date just like renewals do, so the
-  // backwards walk below has to discount them too — otherwise every archive
-  // renewal gets dated `transferYears` too late.
-  let transferTotalYears = 0;
-  for (const t of transferTxsForDomain(transactions, domain.id)) {
-    const y = Math.floor(Number(t.renewal_period_years) || 0);
-    if (y > 0) transferTotalYears += y;
-  }
-
-  // Archive renewals: total count − the ones we have a transaction for.
-  const archiveCount = archiveRenewalCount(costFields, transactions);
-
-  if (archiveCount > 0 && perRenewal > 0) {
-    if (expiry) {
-      // Preferred: walk backwards from current expiry. Each archive renewal i
-      // (i=1..archiveCount) happened at `original_expiry + (i-1) × cycle`,
-      // which equals `current_expiry − knownTxTotalYears − (archiveCount − i + 1) × cycle`.
-      for (let i = 1; i <= archiveCount; i++) {
-        const yearsBack =
-          knownTxTotalYears + transferTotalYears + (archiveCount - i + 1) * cycle;
-        // 闰日域名走裸 setFullYear 会把推算出来的续费日推成 3 月 1 日，
-        // 续费成本于是记进错误的月份（月度图表按事件日期分桶）。
-        const d = addYearsClamped(expiry, -yearsBack);
-        events.push({ date: d, amount: perRenewal, years: cycle, source: 'archive' });
-      }
-    } else if (purchase) {
-      // Fallback when we have no exact expiry at all (neither expiry_date nor
-      // next_renewal_date): assume initial registration covered one cycle, so
-      // the first renewal happens at purchase + cycle.
-      for (let i = 1; i <= archiveCount; i++) {
-        const d = addYearsClamped(purchase, i * cycle);
-        events.push({ date: d, amount: perRenewal, years: cycle, source: 'archive' });
-      }
+  // Archive renewals: total count − the ones we have a transaction for. Their
+  // dates come from renewalCostBasis.archiveRenewalDates (walk back from expiry,
+  // else forward from purchase) — the same dates the cost basis uses, so the
+  // chart and Realized P&L agree on which month each renewal landed in.
+  if (perRenewal > 0) {
+    for (const d of archiveRenewalDates({ ...costFields, purchase_date: domain.purchase_date, expiry_date: domain.expiry_date, next_renewal_date: domain.next_renewal_date, renewal_cycle: cycle }, transactions) ?? []) {
+      events.push({ date: d, amount: perRenewal, years: cycle, source: 'archive' });
     }
   }
 

@@ -29,7 +29,7 @@
  */
 
 import { buyTxsForDomain, renewTxsForDomain, transferTxsForDomain } from './txIndex';
-import { parseLocalCalendarDate } from './localCalendarDate';
+import { addYearsClamped, parseLocalCalendarDate } from './localCalendarDate';
 
 /** 日期列 → 本地日历日零点的毫秒数。这些时间戳会和 holdingCostAsOf 的 asOfDate
  *  比大小，而 asOfDate 来自本地口径的月份 key，两边必须同一时区基准。 */
@@ -44,6 +44,8 @@ export type RenewalCostTx = {
   type: string;
   date: string;
   amount: number;
+  /** renew / transfer 交易给到期日加了几年；缺省按 renewal_cycle */
+  renewal_period_years?: number | null;
 };
 
 export type DomainRenewalCostFields = {
@@ -110,6 +112,59 @@ export function archiveRenewalCount(
   return Math.max(0, total - knownRenewalTxs(domain, transactions).length);
 }
 
+/**
+ * 档案续费（没有逐笔交易、只汇总在 renewal_count 里的那些）各自大概发生在哪天。
+ *
+ * - 有到期日（expiry_date，退而求其次 next_renewal_date）：从当前到期日往回推。
+ *   每次续费给到期日加 cycle 年，已知金额的 renew 交易和 transfer 交易加的年数
+ *   叠在最上面，所以第 i 次档案续费 = 到期日 − 交易年数 − (archiveCount − i + 1) × cycle。
+ *   能正确处理「1 月买、2 月到期」。
+ * - 没有到期日但有购入日：第 i 次 = 购入日 + i × cycle（假设首期注册一个周期）。
+ * - 两者都没有：返回 null，调用方只能把档案续费视为早已发生。
+ *
+ * 续费成本（holdingCostAsOf）和续费图表（expandRenewalEvents）都用这一份日期，
+ * 两边不会对「某次续费在哪个月」各说各话。
+ */
+export function archiveRenewalDates(
+  domain: DomainRenewalCostFields & {
+    purchase_date?: string | null;
+    expiry_date?: string | null;
+    next_renewal_date?: string | null;
+    renewal_cycle?: number | null;
+  },
+  transactions: RenewalCostTx[]
+): Date[] | null {
+  const archiveCount = archiveRenewalCount(domain, transactions);
+  const cycle = Math.max(1, Math.floor(domain.renewal_cycle ?? 1) || 1);
+  const expiry =
+    parseLocalCalendarDate(domain.expiry_date) ?? parseLocalCalendarDate(domain.next_renewal_date);
+  const purchase = parseLocalCalendarDate(domain.purchase_date);
+  if (archiveCount === 0) return [];
+
+  if (expiry) {
+    let stackedYears = 0;
+    for (const t of knownRenewalTxs(domain, transactions)) {
+      stackedYears += Math.max(1, Math.floor(t.renewal_period_years ?? cycle) || cycle);
+    }
+    for (const t of transferTxsForDomain(transactions, domain.id)) {
+      const y = Math.floor(Number(t.renewal_period_years) || 0);
+      if (y > 0) stackedYears += y;
+    }
+    const dates: Date[] = [];
+    for (let i = 1; i <= archiveCount; i++) {
+      // 闰日域名走裸 setFullYear 会被推到 3 月 1 日，见 addYearsClamped
+      dates.push(addYearsClamped(expiry, -(stackedYears + (archiveCount - i + 1) * cycle)));
+    }
+    return dates;
+  }
+  if (purchase) {
+    const dates: Date[] = [];
+    for (let i = 1; i <= archiveCount; i++) dates.push(addYearsClamped(purchase, i * cycle));
+    return dates;
+  }
+  return null;
+}
+
 /** 档案估算部分：归档次数 × 单次续费成本。 */
 export function archiveRenewalCost(
   domain: DomainRenewalCostFields,
@@ -174,19 +229,17 @@ export function totalHoldingCostForDomain(
  *   （purchase_date > asOf 时整个域名还不存在，直接返回 0；没有 purchase_date
  *   时视为早已购入，档案部分也整块计入）
  * - 金额已知的 renew 交易：按各自的 date <= asOf 累加
- * - 档案估算部分（archiveRenewalCount × renewal_cost）：
- *    - 有 baseline：按 baseline 一次性记账，baseline <= asOf 时计入全额
- *      （基线日就是「存量截止到这天」的那个时点）
- *    - 无 baseline：没有任何日期线索，只能按 renewal_cycle 均匀摊在 purchase
- *      之后，第 i 次续费视为发生在 purchase + i × cycle 年。这只是近似；若
- *      renewal_count 跟 ownership/renewal_cycle 对不上，asOf=now 时的值会与
- *      `totalHoldingCostForDomain` 有微小差异（数据一致性问题）。
+ * - 档案估算部分（archiveRenewalCount × renewal_cost）：每次续费按
+ *   archiveRenewalDates 推出的日期截断（从到期日往回推，没有到期日就从购入日
+ *   往后推；两者都没有则视为早已发生）。与续费图表 expandRenewalEvents 同源。
  * - 转移费：transfer 交易按 date <= asOf 累加（无 baseline 概念）
  */
 export function holdingCostAsOf(
   domain: DomainRenewalCostFields & {
     purchase_cost?: number | null;
     purchase_date?: string | null;
+    expiry_date?: string | null;
+    next_renewal_date?: string | null;
     renewal_cycle?: number | null;
   },
   transactions: RenewalCostTx[],
@@ -225,25 +278,20 @@ export function holdingCostAsOf(
   }
 
   // 档案估算部分：金额固定（archiveRenewalCount × renewal_cost），差别只在
-  // 什么时候记账 —— 有 baseline 就整块记在基线日，没有就按 renewal_cycle 摊。
-  const archiveCount = archiveRenewalCount(domain, transactions);
+  // 什么时候记账 —— 每次按 archiveRenewalDates 推出来的日期截断。
+  //
+  // 以前有 baseline 时整块记在基线日。可新建域名的基线默认是「今天」：事后补录
+  // 一个 2025 年就卖掉的域名，基线落在成交之后，卖出时的成本里一次续费都没有
+  // （买 $10 + 续 6 次 × $10，卖 $100，Realized P&L 记成 +$90 / ROI +900%，
+  // 表格却是 +42.9%）。baseline 只用来区分哪些 renew 交易「金额已知」。
   const perRenewal = Number(domain.renewal_cost) || 0;
-  if (archiveCount > 0 && perRenewal !== 0) {
-    if (domain.baseline_renewal_as_of) {
-      const baselineTime = dateColumnTime(domain.baseline_renewal_as_of);
-      if (Number.isFinite(baselineTime) && baselineTime <= asOf) {
-        total += archiveCount * perRenewal;
-      }
-    } else if (!hasPurchaseDate) {
-      // 没有购入日就没法按周期摊，整块视为已发生（与上面购入成本同理）
-      total += archiveCount * perRenewal;
+  if (perRenewal !== 0) {
+    const dates = archiveRenewalDates(domain, transactions);
+    if (dates === null) {
+      // 既没有到期日也没有购入日：没法定位，视为早已发生（与上面购入成本同理）
+      total += archiveRenewalCount(domain, transactions) * perRenewal;
     } else {
-      const cycleYears = Math.max(1, Number(domain.renewal_cycle) || 1);
-      const cycleMs = cycleYears * 365.25 * 24 * 60 * 60 * 1000;
-      for (let i = 1; i <= archiveCount; i++) {
-        const renewalTime = purchaseTime + i * cycleMs;
-        if (renewalTime <= asOf) total += perRenewal;
-      }
+      for (const d of dates) if (d.getTime() <= asOf) total += perRenewal;
     }
   }
 

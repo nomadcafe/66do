@@ -140,3 +140,31 @@ describe('没有 purchase_date 的域名（注册商 CSV 导入）', () => {
     expect(trades[0].roi).toBeCloseTo(25, 9);
   });
 });
+
+// 新建域名时表单把 baseline_renewal_as_of 默认填成今天。以前 holdingCostAsOf 把
+// 档案续费（renewal_count × renewal_cost）整块记在基线日——事后补录一个早已卖掉的
+// 域名，基线日在成交之后，于是卖出时的成本里一次续费都没有。
+describe('事后补录的已售域名', () => {
+  const d = domain({
+    id: 'late',
+    purchase_date: '2018-01-10',
+    purchase_cost: 10,
+    renewal_cost: 10,
+    renewal_cycle: 1,
+    renewal_count: 6,
+    expiry_date: '2025-01-10',
+    baseline_renewal_as_of: '2026-12-07',
+  });
+  const txs = [sell({ id: 's1', domain_id: 'late', date: '2025-03-01', amount: 100 })];
+
+  it('卖出时的成本包含成交前的档案续费', () => {
+    const [trade] = tradeOutcomes([d], txs);
+    expect(trade.costBasisAtSale).toBe(70);
+    expect(trade.profit).toBe(30);
+  });
+
+  it('没有到期日时按购入日往后推，同样不漏', () => {
+    const [trade] = tradeOutcomes([{ ...d, expiry_date: null } as DomainWithTags], txs);
+    expect(trade.costBasisAtSale).toBe(70);
+  });
+});
