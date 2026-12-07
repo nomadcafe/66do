@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase';
 import { logger } from '../lib/logger';
 import { ERROR_MESSAGE_TIMEOUT } from '../lib/constants';
 import { expiryExtensionYears } from '../lib/renewDomainPatch';
+import { syncSoldState } from '../lib/syncSoldState';
 import { addYearsClamped, localCalendarDateISO, parseLocalCalendarDate } from '../lib/localCalendarDate';
 
 /** 新建交易时预填的字段（从某个域名的操作直接打开交易表单） */
@@ -121,35 +122,11 @@ export function useTransactionOperations(
 
       const updatedTransactions = transactions.filter(transaction => transaction.id !== id);
 
-      // Removing a sell tx may need to mutate the domain's sold-state.
-      // If other sells remain for the same domain (e.g. installment / multiple sales),
-      // resync to the latest remaining sell instead of wrongly reverting to active.
+      // Removing a sell tx may need to mutate the domain's sold-state. If other
+      // (non-cancelled) sells remain for the same domain, it stays sold and the
+      // sale fields follow the latest one — same rule as editing (syncSoldState).
       if (transactionToDelete.type === 'sell' && transactionToDelete.domain_id) {
-        const targetDomainId = transactionToDelete.domain_id;
-        const remainingSells = updatedTransactions
-          .filter(t => t.type === 'sell' && t.domain_id === targetDomainId)
-          .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-
-        const updatedDomains = domains.map(domain => {
-          if (domain.id !== targetDomainId) return domain;
-          if (remainingSells.length === 0) {
-            return {
-              ...domain,
-              status: 'active' as const,
-              sale_date: null,
-              sale_price: null,
-              platform_fee: null,
-            };
-          }
-          const latest = remainingSells[0];
-          return {
-            ...domain,
-            status: 'sold' as const,
-            sale_date: latest.date ?? domain.sale_date,
-            sale_price: latest.amount ?? domain.sale_price,
-            platform_fee: latest.platform_fee ?? domain.platform_fee,
-          };
-        });
+        const updatedDomains = syncSoldState(domains, updatedTransactions, [transactionToDelete.domain_id]);
 
         await onSave(updatedDomains, updatedTransactions);
       } else if (
@@ -221,49 +198,14 @@ export function useTransactionOperations(
           transaction.id === editingTransaction.id ? newTransaction : transaction
         );
 
-        // 检查交易类型变化，准备域名状态更新
-        if (oldTransaction.type === 'sell' && newTransaction.type !== 'sell' && oldTransaction.domain_id) {
-          updatedDomains = domains.map(domain => {
-            if (domain.id === oldTransaction.domain_id) {
-              return {
-                ...domain,
-                status: 'active' as const,
-                sale_date: null,
-                sale_price: null,
-                platform_fee: null
-              };
-            }
-            return domain;
-          });
-        } else if (oldTransaction.type !== 'sell' && newTransaction.type === 'sell' && newTransaction.domain_id) {
-          const isCancelledInstallment = newTransaction.payment_plan === 'installment' && newTransaction.installment_status === 'cancelled';
-          updatedDomains = domains.map(domain => {
-            if (domain.id !== newTransaction.domain_id) return domain;
-            if (isCancelledInstallment) {
-              return { ...domain, status: 'active' as const, sale_date: null, sale_price: null, platform_fee: null };
-            }
-            return {
-              ...domain,
-              status: 'sold' as const,
-              sale_date: newTransaction.date,
-              sale_price: newTransaction.amount,
-              platform_fee: newTransaction.platform_fee || 0
-            };
-          });
-        } else if (oldTransaction.type === 'sell' && newTransaction.type === 'sell' && oldTransaction.domain_id === newTransaction.domain_id) {
-          const isCancelledInstallment = newTransaction.payment_plan === 'installment' && newTransaction.installment_status === 'cancelled';
-          updatedDomains = domains.map(domain => {
-            if (domain.id !== newTransaction.domain_id) return domain;
-            if (isCancelledInstallment) {
-              return { ...domain, status: 'active' as const, sale_date: null, sale_price: null, platform_fee: null };
-            }
-            return {
-              ...domain,
-              sale_date: newTransaction.date,
-              sale_price: newTransaction.amount,
-              platform_fee: newTransaction.platform_fee || 0
-            };
-          });
+        // 涉及出售时，按更新后的交易重新推出受影响域名（原域名 + 新域名）的已售
+        // 状态。以前按「类型怎么变」分四支手写，改挂域名那种情形没有分支：原域名
+        // 仍是已售、新域名仍是持有中。
+        if (oldTransaction.type === 'sell' || newTransaction.type === 'sell') {
+          updatedDomains = syncSoldState(domains, updatedTransactions, [
+            oldTransaction.domain_id,
+            newTransaction.domain_id,
+          ]);
         }
 
         await onSave(updatedDomains, updatedTransactions);
