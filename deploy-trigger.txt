@@ -1,6 +1,0 @@
-# Deployment trigger file
-# This file helps ensure Vercel detects changes
-
-Deployment timestamp: 2025-10-20T12:15:00Z
-Configuration: Minimal vercel.json for Next.js
-Status: Ready for deployment
