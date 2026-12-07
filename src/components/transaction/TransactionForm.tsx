@@ -106,6 +106,8 @@ export default function TransactionForm({
   const [suggestedRenewalCost, setSuggestedRenewalCost] = useState<number | null>(null);
   // 用户是否手动动过平台费。动过就不再被分期自动计算覆盖。
   const [feeManuallyEdited, setFeeManuallyEdited] = useState(false);
+  // 平台费最后一次是按百分比还是按金额填的：决定改交易金额时要不要跟着重算
+  const lastFeeInput = useRef<'pct' | 'amount' | null>(null);
   const [domainSearch, setDomainSearch] = useState('');
   const [domainDropdownOpen, setDomainDropdownOpen] = useState(false);
   const domainPickerRef = useRef<HTMLDivElement>(null);
@@ -264,6 +266,7 @@ export default function TransactionForm({
       });
     } else {
       setFeeManuallyEdited(false);
+      lastFeeInput.current = null;
       const empty = buildEmptyFormData({ preserveDomainId: preset?.domain_id ?? '' });
       setFormData(preset ? { ...empty, type: preset.type } : empty);
     }
@@ -458,6 +461,10 @@ export default function TransactionForm({
   // 只有 transfer 的金额可以是 0（免费 push / 同注册商内部转移），与
   // validateTransaction 的口径保持一致。
   const allowsZeroAmount = formData.type === 'transfer';
+  // 平台费只属于出售：买入 / 续费上填了平台费，net_amount = 金额 − 费用反而
+  // 变小，成本计算又完全不读它。老数据里非出售交易已经带了平台费的，照常
+  // 显示，好让用户看得到、改得掉。
+  const showPlatformFee = formData.type === 'sell' || (Number(formData.platform_fee) || 0) > 0;
 
   const performSave = async ({ keepOpen }: { keepOpen: boolean }) => {
     if (isSubmitting) return;
@@ -908,7 +915,21 @@ export default function TransactionForm({
                 min={0}
                 blankWhenZero={!allowsZeroAmount}
                 value={formData.amount}
-                onChange={(v) => setFormData({ ...formData, amount: v ?? 0 })}
+                onChange={(v) => {
+                  const amount = v ?? 0;
+                  // 平台费最后是按百分比填的：金额变了要跟着重算。以前先填 10% 再填
+                  // 金额，平台费停在 $0（当时 0 × 10%），净额就等于毛额。
+                  // 按金额填的平台费是固定值，不动。
+                  if (lastFeeInput.current === 'pct' && formData.platform_fee_percentage > 0) {
+                    setFormData({
+                      ...formData,
+                      amount,
+                      platform_fee: (amount * formData.platform_fee_percentage) / 100,
+                    });
+                  } else {
+                    setFormData({ ...formData, amount });
+                  }
+                }}
                 className="w-full px-3 py-2 border border-stone-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                 placeholder="0.00"
               />
@@ -925,6 +946,7 @@ export default function TransactionForm({
                 Escrow Disbursement Fee，需要 0.1667%，而输入框 step 是 0.01，
                 在这个量级上最小粒度就是 $15。现在两个框都能填，改哪个另一个
                 跟着算。 */}
+            {showPlatformFee && (<>
             <div>
               <label htmlFor="transaction-form-platform-fee-pct" className="block text-sm font-medium text-stone-700 mb-2">
                 {t('transaction.platformFeePercentage')}
@@ -937,6 +959,7 @@ export default function TransactionForm({
                 value={formData.platform_fee_percentage}
                 onChange={(v) => {
                   setFeeManuallyEdited(true);
+                  lastFeeInput.current = 'pct';
                   const percentage = v ?? 0;
                   const calculatedFee = (formData.amount * percentage) / 100;
                   setFormData({
@@ -961,6 +984,7 @@ export default function TransactionForm({
                 value={formData.platform_fee}
                 onChange={(v) => {
                   setFeeManuallyEdited(true);
+                  lastFeeInput.current = 'amount';
                   const fee = v ?? 0;
                   // 反推百分比只是为了让另一个框显示得上；amount 为 0 时无从反推，
                   // 保留百分比不动，避免出现 NaN / Infinity。
@@ -1000,6 +1024,7 @@ export default function TransactionForm({
                 {t('transaction.platformFeeAmountHint')}
               </p>
             </div>
+            </>)}
           </div>
 
           {/* 净收入显示 */}
