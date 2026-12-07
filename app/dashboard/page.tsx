@@ -651,9 +651,34 @@ export default function DashboardPage() {
   );
 
 
+  // 「已售」和 sell 交易是同一件事的两处记录，只改状态会让两边对不上：
+  // - 改成 sold 却没有 sell 交易 → 域名显示已售、收入为 0、ROI「—」。改为打开
+  //   预填了这个域名的出售表单；保存 sell 交易时会顺带把状态改成 sold。
+  // - 从 sold 改回去但 sell 交易还在 → 那笔钱继续计入收入。先确认。
+  // 返回值：这次状态变更是否照常写入。
+  const domainHasSellTx = useCallback(
+    (domainId: string) => transactions.some((tx) => tx.type === 'sell' && tx.domain_id === domainId),
+    [transactions]
+  );
+  const allowStatusChange = useCallback((prevStatus: string | undefined, domainId: string | undefined, nextStatus: string) => {
+    const hasSell = domainId ? domainHasSellTx(domainId) : false;
+    if (nextStatus === 'sold' && prevStatus !== 'sold' && !hasSell) return false;
+    if (prevStatus === 'sold' && nextStatus !== 'sold' && hasSell) {
+      return window.confirm(t('dashboard.confirmUnsoldWithSellTx'));
+    }
+    return true;
+  }, [domainHasSellTx, t]);
+
   // 处理域名保存（保留此函数因为需要特殊处理）- 使用useCallback优化
   const handleSaveDomain = useCallback(async (domainData: Omit<DomainWithTags, 'id'>) => {
     try {
+      const prevStatus = domainOps.editingDomain?.status;
+      const wantsSold = domainData.status === 'sold' && prevStatus !== 'sold';
+      if (!allowStatusChange(prevStatus, domainOps.editingDomain?.id, domainData.status)) {
+        if (!wantsSold) return; // 用户在确认框里取消：什么都不存
+        // 想标成已售但没有 sell 交易：其它字段照存，状态先保持原样，接着去记出售
+        domainData = { ...domainData, status: (prevStatus ?? 'active') as DomainWithTags['status'] };
+      }
       if (domainOps.editingDomain) {
         const updatedDomain: DomainWithTags = {
           ...domainOps.editingDomain,
@@ -668,6 +693,9 @@ export default function DashboardPage() {
         await saveData(updatedDomains, transactions, { domainsOnly: true });
         domainOps.setEditingDomain(undefined);
         domainOps.setShowDomainForm(false);
+        if (wantsSold && updatedDomain.status !== 'sold') {
+          transactionOps.handleAddTransactionFor({ domain_id: updatedDomain.id, type: 'sell' });
+        }
     } else {
         const newDomain: DomainWithTags = {
           ...domainData,
@@ -679,17 +707,24 @@ export default function DashboardPage() {
         const updatedDomains = [...domains, newDomain];
         await saveData(updatedDomains, transactions, { domainsOnly: true });
         domainOps.setShowDomainForm(false);
+        if (wantsSold && newDomain.status !== 'sold') {
+          transactionOps.handleAddTransactionFor({ domain_id: newDomain.id, type: 'sell' });
+        }
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unknown error';
       setMutationError(`${t('errors.saveDomainFailed')}: ${msg}`);
       setTimeout(() => setMutationError(null), 5000);
     }
-  }, [domainOps, domains, transactions, saveData, t]);
+  }, [domainOps, domains, transactions, saveData, t, allowStatusChange, transactionOps]);
 
   // Quick inline update for DomainTable (status / estimated_value cells).
   // Spreads the patch onto the domain and persists via the same saveData path as the full editor.
   const handleQuickUpdateDomain = useCallback(async (domain: DomainWithTags, patch: Partial<DomainWithTags>) => {
+    if (patch.status && !allowStatusChange(domain.status, domain.id, patch.status)) {
+      if (patch.status === 'sold') transactionOps.handleAddTransactionFor({ domain_id: domain.id, type: 'sell' });
+      return;
+    }
     try {
       const updatedDomain: DomainWithTags = {
         ...domain,
@@ -703,7 +738,7 @@ export default function DashboardPage() {
       setMutationError(`${t('errors.saveDomainFailed')}: ${msg}`);
       setTimeout(() => setMutationError(null), 5000);
     }
-  }, [domains, transactions, saveData, t]);
+  }, [domains, transactions, saveData, t, allowStatusChange, transactionOps]);
 
   const handleViewDomain = useCallback((domain: DomainWithTags) => {
     domainOps.setEditingDomain(domain);
@@ -1252,6 +1287,7 @@ export default function DashboardPage() {
         onSave={transactionOps.handleSaveTransaction}
         onSaleComplete={transactionOps.handleSaleComplete}
         existingTransactions={transactions}
+        preset={transactionOps.newTransactionPreset}
       />
 
       {/* Share Modal */}

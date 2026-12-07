@@ -207,6 +207,7 @@ const en = {
     }
   },
     dashboard: {
+      confirmUnsoldWithSellTx: 'This domain has a sale transaction. Changing the status does not delete it, so it still counts toward revenue and realized P&L. If the sale fell through, delete the transaction or mark the installment as cancelled in Activity.\n\nChange the status only?',
       title: 'Domain Investment Dashboard',
       welcome: 'Welcome back',
       totalInvestments: 'Total Investments',

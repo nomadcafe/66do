@@ -30,6 +30,8 @@ interface TransactionFormProps {
   onSaleComplete?: (transaction: Omit<TransactionWithRequiredFields, 'id'>, domain: DomainWithTags) => void;
   /** 现有交易，用于 category 的 datalist 自动补全 */
   existingTransactions?: TransactionWithRequiredFields[];
+  /** 新建时预填的域名和类型（从域名的「记录出售」等操作打开时） */
+  preset?: { domain_id: string; type: 'buy' | 'renew' | 'sell' | 'transfer' | 'fee' | 'marketing' | 'advertising' };
 }
 
 const buildEmptyFormData = ({ preserveDomainId = '' }: { preserveDomainId?: string } = {}) => ({
@@ -79,7 +81,8 @@ export default function TransactionForm({
   onClose,
   onSave,
   onSaleComplete,
-  existingTransactions
+  existingTransactions,
+  preset
 }: TransactionFormProps) {
   const { t } = useI18nContext();
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -259,10 +262,11 @@ export default function TransactionForm({
       });
     } else {
       setFeeManuallyEdited(false);
-      setFormData(buildEmptyFormData());
+      const empty = buildEmptyFormData({ preserveDomainId: preset?.domain_id ?? '' });
+      setFormData(preset ? { ...empty, type: preset.type } : empty);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅随 transaction / 打开时重置；domains 见下方续费周期同步 effect
-  }, [transaction, isOpen]);
+  }, [transaction, isOpen, preset]);
 
   useEffect(() => {
     if (formData.type !== 'renew' || !formData.domain_id || formData.renewal_years_use_custom) return;

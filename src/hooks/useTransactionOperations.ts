@@ -7,8 +7,15 @@ import { ERROR_MESSAGE_TIMEOUT } from '../lib/constants';
 import { expiryExtensionYears } from '../lib/renewDomainPatch';
 import { addYearsClamped, localCalendarDateISO, parseLocalCalendarDate } from '../lib/localCalendarDate';
 
+/** 新建交易时预填的字段（从某个域名的操作直接打开交易表单） */
+export interface NewTransactionPreset {
+  domain_id: string;
+  type: 'buy' | 'renew' | 'sell' | 'transfer' | 'fee' | 'marketing' | 'advertising';
+}
+
 interface UseTransactionOperationsReturn {
   editingTransaction: TransactionWithRequiredFields | undefined;
+  newTransactionPreset: NewTransactionPreset | undefined;
   showTransactionForm: boolean;
   showSaleSuccessModal: boolean;
   saleSuccessData: { domain: DomainWithTags; transaction: TransactionWithRequiredFields } | null;
@@ -17,6 +24,9 @@ interface UseTransactionOperationsReturn {
   setShowSaleSuccessModal: (show: boolean) => void;
   setSaleSuccessData: (data: { domain: DomainWithTags; transaction: TransactionWithRequiredFields } | null) => void;
   handleAddTransaction: () => void;
+  /** 打开新建交易表单，并预填域名和类型。单独一个函数而不是给 handleAddTransaction
+   *  加参数：后者被直接当 onClick 传下去，会把 MouseEvent 当成预填值。 */
+  handleAddTransactionFor: (preset: NewTransactionPreset) => void;
   handleEditTransaction: (transaction: TransactionWithRequiredFields) => void;
   handleDeleteTransaction: (id: string) => Promise<void>;
   handleSaveTransaction: (
@@ -50,8 +60,20 @@ export function useTransactionOperations(
   const [showSaleSuccessModal, setShowSaleSuccessModal] = useState(false);
   const [saleSuccessData, setSaleSuccessData] = useState<{ domain: DomainWithTags; transaction: TransactionWithRequiredFields } | null>(null);
 
+  const [newTransactionPreset, setNewTransactionPreset] = useState<NewTransactionPreset | undefined>();
+
   const handleAddTransaction = useCallback(() => {
     setEditingTransaction(undefined);
+    setNewTransactionPreset(undefined);
+    setShowTransactionForm(false);
+    setTimeout(() => {
+      setShowTransactionForm(true);
+    }, 0);
+  }, []);
+
+  const handleAddTransactionFor = useCallback((preset: NewTransactionPreset) => {
+    setEditingTransaction(undefined);
+    setNewTransactionPreset(preset);
     setShowTransactionForm(false);
     setTimeout(() => {
       setShowTransactionForm(true);
@@ -301,6 +323,7 @@ export function useTransactionOperations(
 
   return {
     editingTransaction,
+    newTransactionPreset,
     showTransactionForm,
     showSaleSuccessModal,
     saleSuccessData,
@@ -309,6 +332,7 @@ export function useTransactionOperations(
     setShowSaleSuccessModal,
     setSaleSuccessData,
     handleAddTransaction,
+    handleAddTransactionFor,
     handleEditTransaction,
     handleDeleteTransaction,
     handleSaveTransaction,

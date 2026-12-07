@@ -206,6 +206,7 @@ const zh = {
     }
   },
     dashboard: {
+      confirmUnsoldWithSellTx: '这个域名有出售交易记录。只改状态不会删除那笔交易，它仍会计入收入和已实现盈亏。如果是成交取消，请到交易记录里删除它或把分期标为取消。\n\n仍然只改状态吗？',
       title: '域名投资仪表板',
       welcome: '欢迎回来',
       totalInvestments: '总投资',
