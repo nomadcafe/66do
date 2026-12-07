@@ -353,6 +353,7 @@ const en = {
       renewalCostLabel: 'Renewal Cost',
       statusLabel: 'Status',
       estimatedValueLabel: 'Estimated Value',
+      addEstimatedValue: 'Add estimated value (optional, used for ROI on held domains)',
       tagsLabel: 'Tags',
       renewalCycleHelp: 'How many years one renewal covers. Renewal cost below is the price of one such renewal, not a yearly figure.',
       renewalCountLabel: 'Renewal count',

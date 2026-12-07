@@ -348,6 +348,7 @@ const zh = {
       renewalCostLabel: '续费成本',
       statusLabel: '状态',
       estimatedValueLabel: '预估价值',
+      addEstimatedValue: '填写预估价值（可选，用于算持有中的 ROI）',
       tagsLabel: '标签',
       renewalCycleHelp: '一次续费覆盖几年。下面的「续费成本」是这一次续费的价格，不是每年的价格。',
       renewalCountLabel: '已续费次数',

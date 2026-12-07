@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Save, Globe, Calendar, DollarSign, Tag, Loader2 } from 'lucide-react';
+import { X, Save, Globe, Calendar, DollarSign, Tag, Loader2, Plus } from 'lucide-react';
 import { validateDomain, sanitizeDomainData, translateValidationMessages } from '../../lib/validation';
 import { localCalendarDateISO } from '../../lib/localCalendarDate';
 import { DomainWithTags } from '../../types/dashboard';
@@ -66,6 +66,9 @@ export default function DomainForm({ domain, isOpen, onClose, onSave, closeRef, 
   const [localOpen, setLocalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [useCustomCycle, setUseCustomCycle] = useState(false);
+  // 估值是可选项，大部分人不填：默认收起，只留一个「+ 填写预估价值」入口。
+  // 已经有值（手填或 GoDaddy 导入）时直接展开，不能把已有数据藏起来。
+  const [showEstimatedValue, setShowEstimatedValue] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
   const registrarSuggestions = useMemo(() => {
@@ -116,6 +119,7 @@ export default function DomainForm({ domain, isOpen, onClose, onSave, closeRef, 
         tags: tagsArray
       });
       setUseCustomCycle(!COMMON_RENEWAL_CYCLES.includes(domain.renewal_cycle as 1 | 2 | 3 | 5 | 10));
+      setShowEstimatedValue((domain.estimated_value || 0) > 0);
     } else {
       setFormData({
         domain_name: '',
@@ -134,6 +138,7 @@ export default function DomainForm({ domain, isOpen, onClose, onSave, closeRef, 
         tags: []
       });
       setUseCustomCycle(false);
+      setShowEstimatedValue(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅在被编辑域名 id 或弹窗开关变化时同步，不随 domain 引用变化重置
   }, [isOpen, domainId]);
@@ -146,6 +151,7 @@ export default function DomainForm({ domain, isOpen, onClose, onSave, closeRef, 
     
     if (!validation.valid) {
       setValidationErrors(validation.errors);
+      if (validation.errors.some((e) => e.includes('estimatedValue'))) setShowEstimatedValue(true);
       return;
     }
     
@@ -469,21 +475,34 @@ export default function DomainForm({ domain, isOpen, onClose, onSave, closeRef, 
               </>
             )}
 
-            <div>
-              <label htmlFor="domain-form-estimated_value" className="block text-sm font-medium text-stone-700 mb-2">
-                <DollarSign className="h-4 w-4 inline mr-1" />
-                {t('dashboard.estimatedValueLabel')}
-              </label>
-              <NumberInput
-                id="domain-form-estimated_value"
-                min={0}
-                blankWhenZero
-                value={formData.estimated_value}
-                onChange={(v) => setFormData((prev) => ({ ...prev, estimated_value: v ?? 0 }))}
-                className="w-full px-3 py-2 border border-stone-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="0.00"
-              />
-            </div>
+            {showEstimatedValue ? (
+              <div>
+                <label htmlFor="domain-form-estimated_value" className="block text-sm font-medium text-stone-700 mb-2">
+                  <DollarSign className="h-4 w-4 inline mr-1" />
+                  {t('dashboard.estimatedValueLabel')}
+                </label>
+                <NumberInput
+                  id="domain-form-estimated_value"
+                  min={0}
+                  blankWhenZero
+                  value={formData.estimated_value}
+                  onChange={(v) => setFormData((prev) => ({ ...prev, estimated_value: v ?? 0 }))}
+                  className="w-full px-3 py-2 border border-stone-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="0.00"
+                />
+              </div>
+            ) : (
+              <div className="flex items-end">
+                <button
+                  type="button"
+                  onClick={() => setShowEstimatedValue(true)}
+                  className="inline-flex items-center gap-1 py-2 text-sm text-stone-500 hover:text-stone-800 cursor-pointer"
+                >
+                  <Plus className="h-4 w-4" />
+                  {t('dashboard.addEstimatedValue')}
+                </button>
+              </div>
+            )}
 
             <div>
               <label htmlFor="domain-form-status" className="block text-sm font-medium text-stone-700 mb-2">
