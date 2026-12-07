@@ -10,6 +10,8 @@ interface BuildWeeklyBriefingCardsInput {
   expiringThisWeekCost: number;
   recentTransactions: TransactionWithRequiredFields[];
   stuckDomains: DomainWithTags[];
+  /** 持有中但没有购买日期、无法判断持有时长的域名数 */
+  undatedHeldCount?: number;
   domains: DomainWithTags[];
   /** 本周（含轻微逾期）应收的分期，按最早到期排序。 */
   receiptsDueThisWeek: ActiveInstallmentSummary[];
@@ -51,6 +53,7 @@ export function buildWeeklyBriefingCards({
   expiringThisWeekCost,
   recentTransactions,
   stuckDomains,
+  undatedHeldCount = 0,
   domains,
   receiptsDueThisWeek,
   t,
@@ -221,7 +224,10 @@ export function buildWeeklyBriefingCards({
         icon: <Award className="h-4 w-4" />,
         iconBg: 'bg-stone-100 text-stone-500',
         title: t('dashboard.briefingStuckTitle'),
-        primary: t('dashboard.briefingStuckNone'),
+        // 有域名缺购买日期时别说「一切正常」——那只是没法判断
+        primary: undatedHeldCount > 0
+          ? t('dashboard.briefingStuckUndated').replace('{count}', String(undatedHeldCount))
+          : t('dashboard.briefingStuckNone'),
         empty: true,
       };
 

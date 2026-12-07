@@ -599,14 +599,19 @@ export default function DashboardPage() {
     return { cash, amortized };
   }, [domains, transactionsForMetrics, currentYear]);
 
-  // "Stuck" = active/for_sale, held > 12 months, never sold. Investor signal to consider listing.
+  // "Stuck" = 持有 1 年以上、还没挂出售（status 仍是 active）、从没卖过、未失效。
+  //
+  // 以前 for_sale 也算：域名一般要好几年才卖得掉，「持有 1 年以上未售出」几乎
+  // 是整个组合，500 个域名的组合每周被提示「480 个域名…考虑挂牌或调价」，
+  // 等于没说。已经挂出售的说明用户在处理，剩下没挂的才是能做点什么的。
   const stuckDomains = useMemo(() => {
     const oneYearMs = 365 * 24 * 60 * 60 * 1000;
     const soldDomainIds = new Set(
       transactionsForMetrics.filter((t) => t.type === 'sell').map((t) => t.domain_id)
     );
     return domains.filter((d) => {
-      if (d.status !== 'active' && d.status !== 'for_sale') return false;
+      if (d.status !== 'active') return false;
+      if (isDomainLost(d)) return false;
       if (!d.purchase_date) return false;
       if (soldDomainIds.has(d.id)) return false;
       const purchasedAt = parseLocalCalendarDate(d.purchase_date);
@@ -615,6 +620,13 @@ export default function DashboardPage() {
       return heldMs > oneYearMs;
     });
   }, [domains, transactionsForMetrics]);
+  // 没有购买日期、判断不了持有多久的持有中域名（注册商 CSV 导入的常见情形）。
+  // 以前直接跳过，卡片于是写着「持有时间都在合理期内」——没有数据被说成一切正常。
+  const undatedHeldCount = useMemo(
+    () => domains.filter((d) => d.status === 'active' && !d.purchase_date && !isDomainLost(d)).length,
+    [domains]
+  );
+
   // ID set passed to DomainList so the ?dmstuck=1 URL flag can filter to
   // exactly the same domains the briefing card was counting — single source
   // of truth.
@@ -1006,6 +1018,7 @@ export default function DashboardPage() {
                 expiringThisWeekCost,
                 recentTransactions,
                 stuckDomains,
+                undatedHeldCount,
                 domains,
                 receiptsDueThisWeek,
                 t,
